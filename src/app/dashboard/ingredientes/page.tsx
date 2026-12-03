@@ -90,7 +90,7 @@ export default function IngredientesPage() {
       </div>
       <div className="flex flex-wrap gap-2 mb-6">
         <a href="/dashboard/ingredientes/plantilla" className="px-4 py-2 border border-[#E8E4DF] rounded-xl text-sm">Bajar plantilla</a>
-        <a href="/dashboard/ingredientes/subir" className="px-4 py-2 border border-[#E8E4DF] rounded-xl text-sm">Subir datos</a>
+        <a href="/dashboard/ingredientes/plantilla" className="px-4 py-2 border border-[#E8E4DF] rounded-xl text-sm">Subir datos</a>
         <button onClick={actualizar} className="px-4 py-2 border border-[#E8E4DF] rounded-xl text-sm">{actualizando ? "Actualizando..." : "Actualizar costos"}</button>
       </div>
       <div className="bg-white border border-[#E8E4DF] rounded-2xl overflow-hidden">
