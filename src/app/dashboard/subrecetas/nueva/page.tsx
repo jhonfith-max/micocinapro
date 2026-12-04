@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { formatCOP } from "@/lib/utils";
+import { costoIngredienteEnReceta, formatCOP } from "@/lib/utils";
 
-type Ingredient = { id: string; nombre: string; precio_por_unidad: number };
+type Ingredient = { id: string; nombre: string; precio_compra: number; cantidad_compra: number; unidad_compra: string };
 type Item = { ingredient_id: string; nombre: string; cantidad: number; unidad: string; costo: number };
 
 export default function NuevaSubrecetaPage() {
@@ -28,7 +28,7 @@ export default function NuevaSubrecetaPage() {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const { data } = await supabase.from("ingredients").select("id, nombre, precio_por_unidad").eq("user_id", user.id);
+      const { data } = await supabase.from("ingredients").select("id, nombre, precio_compra, cantidad_compra, unidad_compra").eq("user_id", user.id);
       setIngredients(data || []);
     };
     load();
@@ -40,8 +40,7 @@ export default function NuevaSubrecetaPage() {
 
   const agregar = () => {
     if (!seleccionado || !cantidad) return;
-    const factor = unidad === "g" || unidad === "ml" ? 1000 : 1;
-    const costo = (Number(cantidad) * seleccionado.precio_por_unidad) / factor;
+    const costo = costoIngredienteEnReceta(seleccionado, Number(cantidad), unidad);
     setItems([...items, { ingredient_id: seleccionado.id, nombre: seleccionado.nombre, cantidad: Number(cantidad), unidad, costo }]);
     setSeleccionado(null);
     setCantidad("");
@@ -129,7 +128,8 @@ export default function NuevaSubrecetaPage() {
               </div>
             </div>
           ))}
-          <p className="mt-2 text-sm">Costo por porción: {formatCOP(costoPorcion)}</p>
+          <p className="mt-2 text-sm">Costo total: {formatCOP(costoTotal)}</p>
+          <p className="text-sm">Costo por porción: {formatCOP(costoPorcion)}</p>
         </div>
         <div>
           <label className="block text-sm text-[#6B6560] mb-1">Procedimiento</label>

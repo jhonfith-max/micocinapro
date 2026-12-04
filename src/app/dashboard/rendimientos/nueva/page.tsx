@@ -10,6 +10,8 @@ export default function NuevaPruebaPage() {
   const router = useRouter();
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [ingredientId, setIngredientId] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [abierto, setAbierto] = useState(false);
   const [nombrePrueba, setNombrePrueba] = useState("");
   const [pesoCompra, setPesoCompra] = useState("");
   const [pesoLimpio, setPesoLimpio] = useState("");
@@ -31,6 +33,7 @@ export default function NuevaPruebaPage() {
     load();
   }, []);
 
+  const filtrados = ingredients.filter((ing) => ing.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()));
   const pesoFinal = cocina ? parseFloat(pesoCocido || "0") : parseFloat(pesoLimpio || "0");
   const rendimiento = parseFloat(pesoCompra) > 0 ? Math.round((pesoFinal / parseFloat(pesoCompra)) * 100) : 0;
 
@@ -38,7 +41,11 @@ export default function NuevaPruebaPage() {
     e.preventDefault();
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user || !ingredientId) return;
+    if (!user || !ingredientId) {
+      setError("Elige un producto de la lista.");
+      setLoading(false);
+      return;
+    }
 
     const { error: insertError } = await supabase.from("yield_tests").insert({
       user_id: user.id,
@@ -63,10 +70,40 @@ export default function NuevaPruebaPage() {
       <form onSubmit={guardar} className="bg-white border border-[#E8E4DF] rounded-2xl p-5 sm:p-6 space-y-4">
         <div>
           <label className="block text-sm text-[#6B6560] mb-1">¿Qué producto pesas?</label>
-          <select required value={ingredientId} onChange={(e) => setIngredientId(e.target.value)} className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl">
-            <option value="">Elegir</option>
-            {ingredients.map((ing) => <option key={ing.id} value={ing.id}>{ing.nombre}</option>)}
-          </select>
+          <input
+            required
+            value={busqueda}
+            onFocus={() => setAbierto(true)}
+            onChange={(e) => {
+              setBusqueda(e.target.value);
+              setIngredientId("");
+              setAbierto(true);
+            }}
+            placeholder="Buscar producto"
+            className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl"
+          />
+          {abierto && (
+            <div className="border border-[#E8E4DF] rounded-xl mt-1 max-h-40 overflow-auto bg-white">
+              {filtrados.length === 0 ? (
+                <p className="px-3 py-2 text-sm text-[#6B6560]">No hay coincidencias</p>
+              ) : (
+                filtrados.map((ing) => (
+                  <button
+                    type="button"
+                    key={ing.id}
+                    onClick={() => {
+                      setIngredientId(ing.id);
+                      setBusqueda(ing.nombre);
+                      setAbierto(false);
+                    }}
+                    className="block w-full text-left px-3 py-2 hover:bg-[#F6F4F1] text-sm capitalize"
+                  >
+                    {ing.nombre}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
         </div>
         <div>
           <label className="block text-sm text-[#6B6560] mb-1">Nombre de esta prueba</label>

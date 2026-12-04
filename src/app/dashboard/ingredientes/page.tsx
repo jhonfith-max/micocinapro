@@ -4,13 +4,30 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { formatCOP } from "@/lib/utils";
 
-type Ingredient = { id: string; nombre: string; precio_por_unidad: number; unidad_compra: string; cantidad_compra: number };
+type Ingredient = { id: string; nombre: string; precio_por_unidad: number; precio_compra: number; unidad_compra: string; cantidad_compra: number };
 
-function gramo(ing: Ingredient, rendimiento: number) {
-  const base = ing.unidad_compra.toLowerCase();
-  let precio = ing.precio_por_unidad;
-  if (base === "kg") precio = ing.precio_por_unidad / 1000;
-  if (base === "litro" || base === "l") precio = ing.precio_por_unidad / 1000;
+function etiquetaUnidad(unidad: string) {
+  const base = (unidad || "").toLowerCase();
+  if (base === "g") return "cada gramo";
+  if (base === "kg") return "cada kilogramo";
+  if (base === "ml") return "cada mililitro";
+  if (base === "litro" || base === "l") return "cada litro";
+  if (base === "unidad") return "cada unidad";
+  return "cada " + unidad;
+}
+
+function etiquetaUtil(unidad: string) {
+  const base = (unidad || "").toLowerCase();
+  if (base === "g") return "Gramo útil";
+  if (base === "kg") return "Kilogramo útil";
+  if (base === "ml") return "Mililitro útil";
+  if (base === "litro" || base === "l") return "Litro útil";
+  if (base === "unidad") return "Unidad útil";
+  return "Útil";
+}
+
+function precioMostrado(ing: Ingredient, rendimiento: number) {
+  const precio = ing.precio_por_unidad;
   const con = rendimiento > 0 && rendimiento < 100 ? precio / (rendimiento / 100) : 0;
   return { sin: Math.round(precio), con: Math.round(con) };
 }
@@ -95,17 +112,18 @@ export default function IngredientesPage() {
       </div>
       <div className="bg-white border border-[#E8E4DF] rounded-2xl overflow-hidden">
         {items.map((ing) => {
-          const g = gramo(ing, rendimientos[ing.id] || 0);
+          const g = precioMostrado(ing, rendimientos[ing.id] || 0);
+          const precioCompra = ing.precio_compra ?? ing.precio_por_unidad * (ing.cantidad_compra || 1);
           return (
             <div key={ing.id} className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-[#E8E4DF] last:border-0 gap-2">
               <div>
                 <p className="font-medium capitalize">{ing.nombre}</p>
-                <p className="text-xs text-[#6B6560] mt-0.5">Compras {ing.cantidad_compra} {ing.unidad_compra} por {formatCOP(ing.precio_por_unidad)}</p>
+                <p className="text-xs text-[#6B6560] mt-0.5">Compras {ing.cantidad_compra} {ing.unidad_compra} por {formatCOP(precioCompra)}</p>
               </div>
               <div className="flex items-center justify-between sm:justify-end gap-4">
                 <div className="sm:text-right">
-                  <p className="text-lg font-bold text-[#1C1B19]">{formatCOP(g.sin)} <span className="font-normal text-[#6B6560] text-sm">cada gramo</span></p>
-                  {rendimientos[ing.id] ? <p className="text-sm font-semibold text-[#1C1B19]">Gramo útil: {formatCOP(g.con || g.sin)}</p> : null}
+                  <p className="text-lg font-bold text-[#1C1B19]">{formatCOP(g.sin)} <span className="font-normal text-[#6B6560] text-sm">{etiquetaUnidad(ing.unidad_compra)}</span></p>
+                  {rendimientos[ing.id] ? <p className="text-sm font-semibold text-[#1C1B19]">{etiquetaUtil(ing.unidad_compra)}: {formatCOP(g.con || g.sin)}</p> : null}
                 </div>
                 <a href={"/dashboard/ingredientes/" + ing.id + "/editar"} className="text-sm font-medium text-[#C45C26]">Corregir</a>
                 <button onClick={() => eliminar(ing.id)} className="text-sm font-medium text-[#C45C26]">Quitar</button>

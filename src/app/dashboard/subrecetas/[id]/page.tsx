@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { formatCOP } from "@/lib/utils";
+import { costoIngredienteEnReceta, formatCOP } from "@/lib/utils";
 
-type Ingredient = { id: string; nombre: string; precio_por_unidad: number };
+type Ingredient = { id: string; nombre: string; precio_compra: number; cantidad_compra: number; unidad_compra: string };
 type Item = { ingredient_id: string; nombre: string; cantidad: number; unidad: string; costo: number };
 
 export default function EditarSubrecetaPage() {
@@ -31,8 +31,10 @@ export default function EditarSubrecetaPage() {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const { data: ings } = await supabase.from("ingredients").select("id, nombre, precio_por_unidad").eq("user_id", user.id);
+      const { data: ings } = await supabase.from("ingredients").select("id, nombre, precio_compra, cantidad_compra, unidad_compra").eq("user_id", user.id);
       setIngredients(ings || []);
+      const porId: Record<string, Ingredient> = {};
+      (ings || []).forEach((ing) => { porId[ing.id] = ing; });
       const { data: rec } = await supabase.from("recipes").select("*").eq("id", id).single();
       if (rec) {
         setNombre(rec.nombre || "");
@@ -44,13 +46,16 @@ export default function EditarSubrecetaPage() {
       }
       const { data: recIngs } = await supabase.from("recipe_ingredients").select("ingredient_id, cantidad, unidad, costo, ingredients(nombre)").eq("recipe_id", id);
       if (recIngs) {
-        setItems(recIngs.map((r: any) => ({
-          ingredient_id: r.ingredient_id,
-          nombre: r.ingredients?.nombre || "",
-          cantidad: r.cantidad,
-          unidad: r.unidad,
-          costo: r.costo,
-        })));
+        setItems(recIngs.map((r: any) => {
+          const ing = porId[r.ingredient_id];
+          return {
+            ingredient_id: r.ingredient_id,
+            nombre: r.ingredients?.nombre || "",
+            cantidad: r.cantidad,
+            unidad: r.unidad,
+            costo: ing ? costoIngredienteEnReceta(ing, r.cantidad, r.unidad) : r.costo,
+          };
+        }));
       }
     };
     load();
@@ -62,7 +67,7 @@ export default function EditarSubrecetaPage() {
 
   const agregar = () => {
     if (!seleccionado || !cantidad) return;
-    const costo = (Number(cantidad) * seleccionado.precio_por_unidad) / (unidad === "g" || unidad === "ml" ? 1000 : 1);
+    const costo = costoIngredienteEnReceta(seleccionado, Number(cantidad), unidad);
     setItems([...items, { ingredient_id: seleccionado.id, nombre: seleccionado.nombre, cantidad: Number(cantidad), unidad, costo }]);
     setSeleccionado(null);
     setCantidad("");
@@ -81,6 +86,8 @@ export default function EditarSubrecetaPage() {
       instrucciones: procedimiento,
       alergenos,
       pcc,
+      costo_total: costoTotal,
+      costo_porcion: costoPorcion,
     }).eq("id", id);
     await supabase.from("recipe_ingredients").delete().eq("recipe_id", id);
     if (items.length) {
@@ -145,7 +152,8 @@ export default function EditarSubrecetaPage() {
               </div>
             </div>
           ))}
-          <p className="mt-2 text-sm">Costo por porción: {formatCOP(costoPorcion)}</p>
+          <p className="mt-2 text-sm">Costo total: {formatCOP(costoTotal)}</p>
+          <p className="text-sm">Costo por porción: {formatCOP(costoPorcion)}</p>
         </div>
         <div>
           <label className="block text-sm text-[#6B6560] mb-1">Procedimiento</label>

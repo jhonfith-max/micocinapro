@@ -13,6 +13,35 @@ export function calculateUnitPrice(precioCompra: number, cantidadCompra: number)
   return precioCompra / cantidadCompra;
 }
 
+function familiaUnidad(unidad: string): "masa" | "volumen" | "unidad" {
+  const u = (unidad || "").toLowerCase();
+  if (u === "kg" || u === "g") return "masa";
+  if (u === "litro" || u === "l" || u === "lt" || u === "ml") return "volumen";
+  return "unidad";
+}
+
+export function cantidadEnUnidadBase(cantidad: number, unidad: string): number {
+  const n = Number(cantidad) || 0;
+  const u = (unidad || "").toLowerCase();
+  if (u === "kg" || u === "litro" || u === "l" || u === "lt") return n * 1000;
+  return n;
+}
+
+export function costoIngredienteEnReceta(
+  ing: { precio_compra: number; cantidad_compra: number; unidad_compra: string },
+  cantidadUsada: number,
+  unidadUsada: string,
+): number {
+  const cantidadCompra = Number(ing.cantidad_compra) > 0 ? Number(ing.cantidad_compra) : 1;
+  const cantidadBase = cantidadEnUnidadBase(cantidadCompra, ing.unidad_compra);
+  if (!cantidadBase) return 0;
+  const costoBase = Number(ing.precio_compra) / cantidadBase;
+  if (familiaUnidad(unidadUsada) === familiaUnidad(ing.unidad_compra)) {
+    return cantidadEnUnidadBase(cantidadUsada, unidadUsada) * costoBase;
+  }
+  return (Number(cantidadUsada) || 0) * (Number(ing.precio_compra) / cantidadCompra);
+}
+
 export function calculateFoodCost(costo: number, precioVenta: number): number {
   if (!precioVenta) return 0;
   return Math.round((costo / precioVenta) * 100);

@@ -20,6 +20,7 @@ export default function EditarPruebaPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nombre, setNombre] = useState("");
+  const [nombrePrueba, setNombrePrueba] = useState("");
 
   useEffect(() => {
     const load = async () => {
@@ -32,9 +33,11 @@ export default function EditarPruebaPage() {
         setPesoCompra(String(data.peso_inicial || ""));
         setPesoLimpio(String(data.peso_final || ""));
         setCocina(data.tipo === "coccion");
+        if (data.tipo === "coccion") setPesoCocido(String(data.peso_final || ""));
         setMermaUtil(!!data.uso_merma);
         setNombreMerma(data.uso_merma || "");
         setGramosMerma(String(data.merma_aprovechable || ""));
+        setNombrePrueba(data.notas || "");
       }
       const { data: ings } = await supabase.from("ingredients").select("id, nombre").eq("user_id", user.id).order("nombre");
       setIngredients(ings || []);
@@ -59,6 +62,7 @@ export default function EditarPruebaPage() {
       porcentaje_merma: 100 - rendimiento,
       merma_aprovechable: mermaUtil ? parseFloat(gramosMerma || "0") : 0,
       uso_merma: mermaUtil ? nombreMerma : null,
+      notas: nombrePrueba,
     }).eq("id", id);
     if (updateError) { setError(updateError.message); setLoading(false); return; }
     router.push("/dashboard/rendimientos");
@@ -74,6 +78,10 @@ export default function EditarPruebaPage() {
     <div className="max-w-xl">
       <h1 className="text-2xl sm:text-3xl font-semibold mb-6">{nombre || "Editar prueba"}</h1>
       <form onSubmit={guardar} className="bg-white border border-[#E8E4DF] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div>
+          <label className="block text-sm text-[#6B6560] mb-1">Nombre de esta prueba</label>
+          <input required value={nombrePrueba} onChange={(e) => setNombrePrueba(e.target.value)} placeholder="Cruda, cocida, para carpaccio..." className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
+        </div>
         <div>
           <label className="block text-sm text-[#6B6560] mb-1">¿Cuántos gramos compraste?</label>
           <input required type="number" value={pesoCompra} onChange={(e) => setPesoCompra(e.target.value)} className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />

@@ -11,9 +11,41 @@ function precioPorUnidad(precio: number, cantidad: number) {
   return precio / cantidad;
 }
 
-function columnas(line: string) {
-  const sep = line.includes(";") ? ";" : ",";
-  return line.split(sep).map((c) => c.trim());
+function limpiarCelda(value: string) {
+  return value.replace(/\uFEFF/g, "").trim();
+}
+
+function numero(value: string) {
+  const limpio = limpiarCelda(value).replace(/\s/g, "");
+  if (!limpio) return NaN;
+  if (limpio.includes(",") && !limpio.includes(".")) return Number(limpio.replace(",", "."));
+  return Number(limpio.replace(/,/g, ""));
+}
+
+function parsearPlantilla(text: string) {
+  const limpio = text.replace(/\uFEFF/g, "");
+  const lines = limpio.split(/\r?\n/).filter((l) => limpiarCelda(l));
+  if (lines.length === 0) return { error: "El archivo está vacío.", filas: [] as { nombre: string; unidad: string; precio: number; cantidad: number }[] };
+  const headerLine = lines[0].replace(/\uFEFF/g, "");
+  const semis = (headerLine.match(/;/g) || []).length;
+  const commas = (headerLine.match(/,/g) || []).length;
+  const sep = semis > 0 && semis >= commas ? ";" : ",";
+  const headers = headerLine.split(sep).map((h) => limpiarCelda(h).toLowerCase());
+  const requeridas = ["nombre", "unidad", "precio", "cantidad"] as const;
+  const idx = Object.fromEntries(requeridas.map((k) => [k, headers.indexOf(k)])) as Record<(typeof requeridas)[number], number>;
+  if (requeridas.some((k) => idx[k] < 0)) {
+    return { error: "La plantilla debe incluir las columnas nombre, unidad, precio y cantidad.", filas: [] };
+  }
+  const filas = lines.slice(1).map((line) => {
+    const cols = line.split(sep).map(limpiarCelda);
+    return {
+      nombre: cols[idx.nombre] || "",
+      unidad: cols[idx.unidad] || "kg",
+      precio: numero(cols[idx.precio] || ""),
+      cantidad: numero(cols[idx.cantidad] || "") || 1,
+    };
+  }).filter((row) => row.nombre && !Number.isNaN(row.precio));
+  return { error: null as string | null, filas };
 }
 
 function descargarPlantilla() {
@@ -46,21 +78,20 @@ export default function PlantillaIngredientesPage() {
         return;
       }
       const text = await file.text();
-      const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
-      const rows = lines.slice(1);
-      const payload = rows.map((line) => {
-        const [nombre, unidad, precio, cantidad] = columnas(line);
-        const precioCompra = Number(String(precio).replace(",", "."));
-        const cantidadCompra = Number(String(cantidad).replace(",", ".")) || 1;
-        return {
-          user_id: user.id,
-          nombre,
-          unidad_compra: unidad || "kg",
-          precio_compra: precioCompra,
-          cantidad_compra: cantidadCompra,
-          precio_por_unidad: precioPorUnidad(precioCompra, cantidadCompra),
-        };
-      }).filter((row) => row.nombre && !Number.isNaN(row.precio_compra));
+      const parsed = parsearPlantilla(text);
+      if (parsed.error) {
+        setError(parsed.error);
+        setLoading(false);
+        return;
+      }
+      const payload = parsed.filas.map((row) => ({
+        user_id: user.id,
+        nombre: row.nombre,
+        unidad_compra: row.unidad || "kg",
+        precio_compra: row.precio,
+        cantidad_compra: row.cantidad,
+        precio_por_unidad: precioPorUnidad(row.precio, row.cantidad),
+      }));
 
       if (payload.length === 0) {
         setError("No encontre ingredientes. Revisa que el archivo tenga nombre, unidad, precio y cantidad.");
