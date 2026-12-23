@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatCOP } from "@/lib/utils";
 import { LogoMark } from "@/components/LogoMark";
+import { AvisoPremium, useDescargaPdf } from "@/components/AvisoPremium";
 
 type Recipe = {
   id: string;
@@ -31,6 +32,7 @@ function FichaInner() {
   const [preps, setPreps] = useState<PrepRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [nombre, setNombre] = useState("");
+  const { intentarDescarga, aviso } = useDescargaPdf();
 
   useEffect(() => {
     const load = async () => {
@@ -81,8 +83,9 @@ function FichaInner() {
       </div>
       <div className="flex justify-between mb-6 print:hidden">
         <button onClick={() => router.push("/dashboard/recetario")} className="text-sm text-[#6B6560]">Volver al recetario</button>
-        <button onClick={() => window.print()} className="px-4 py-2 bg-[#C45C26] hover:bg-[#A34B1E] text-white text-sm rounded-xl">Descargar PDF</button>
+        <button onClick={intentarDescarga} className="px-4 py-2 bg-[#C45C26] hover:bg-[#A34B1E] text-white text-sm rounded-xl">Descargar PDF</button>
       </div>
+      {aviso && <div className="mb-6"><AvisoPremium /></div>}
       <p className="text-xs uppercase tracking-wide text-[#6B6560]">{esDueno ? "Ficha con costos" : "Ficha para cocina"} · {recipe.es_preparacion ? "Sub-receta" : "Plato"}</p>
       <h1 className="text-2xl font-bold mt-1">{recipe.nombre}</h1>
       <p className="text-[#6B6560] mb-4">{recipe.porciones} porcion(es)</p>

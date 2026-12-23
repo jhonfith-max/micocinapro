@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { formatCOP } from "@/lib/utils";
 import { LogoMark } from "@/components/LogoMark";
+import { AvisoPremium, useDescargaPdf } from "@/components/AvisoPremium";
 
 type Recipe = { id: string; nombre: string; precio_venta: number; costo_total: number };
 
@@ -12,6 +13,7 @@ export default function CartaPage() {
   const [nombre, setNombre] = useState("");
   const [logo, setLogo] = useState("");
   const [direccion, setDireccion] = useState("");
+  const { intentarDescarga, aviso } = useDescargaPdf();
 
   useEffect(() => {
     const load = async () => {
@@ -59,8 +61,9 @@ export default function CartaPage() {
       </div>
       <div className="flex justify-center gap-2 mb-8">
         <button onClick={compartir} className="px-4 py-2 text-sm text-[#6B6560] border border-[#E8E4DF] rounded-full">Compartir</button>
-        <button onClick={() => window.print()} className="px-4 py-2 text-sm text-[#6B6560] border border-[#E8E4DF] rounded-full">Imprimir</button>
+        <button onClick={intentarDescarga} className="px-4 py-2 text-sm text-[#6B6560] border border-[#E8E4DF] rounded-full">Imprimir</button>
       </div>
+      {aviso && <div className="mb-6"><AvisoPremium /></div>}
       <div className="space-y-0">
         {recipes.map((r) => (
           <a href={"/dashboard/recetas/" + r.id} key={r.id} className="flex justify-between items-center py-4 border-b border-[#E8E4DF] hover:bg-[#F6F4F1] px-2">

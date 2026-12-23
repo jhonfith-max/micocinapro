@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatCOP } from "@/lib/utils";
+import { AvisoPremium, leerPremium, LIMITE_RECETAS } from "@/components/AvisoPremium";
 
 type Ingredient = { id: string; nombre: string; precio_por_unidad: number; rendimiento?: number };
 type PrepRecipe = { id: string; nombre: string; costo_porcion: number };
@@ -29,11 +30,25 @@ export default function NuevaRecetaPage() {
   const [seleccionadoPrep, setSeleccionadoPrep] = useState<PrepRecipe | null>(null);
   const [cantidadPrep, setCantidadPrep] = useState("1");
   const [loading, setLoading] = useState(false);
+  const [bloqueado, setBloqueado] = useState(false);
+  const [revisando, setRevisando] = useState(true);
 
   useEffect(() => {
     const load = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      const { user, premium } = await leerPremium();
+      if (!user) {
+        setRevisando(false);
+        return;
+      }
+      if (!premium) {
+        const { count } = await supabase
+          .from("recipes")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .eq("es_preparacion", false);
+        if ((count || 0) >= LIMITE_RECETAS) setBloqueado(true);
+      }
+      setRevisando(false);
       const { data: ings } = await supabase.from("ingredients").select("id, nombre, precio_por_unidad").eq("user_id", user.id);
       const { data: yields } = await supabase.from("yield_tests").select("ingredient_id, porcentaje_rendimiento").eq("user_id", user.id);
       const yieldMap: Record<string, number> = {};
@@ -72,8 +87,23 @@ export default function NuevaRecetaPage() {
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    const { user, premium } = await leerPremium();
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    if (!premium) {
+      const { count } = await supabase
+        .from("recipes")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .eq("es_preparacion", false);
+      if ((count || 0) >= LIMITE_RECETAS) {
+        setBloqueado(true);
+        setLoading(false);
+        return;
+      }
+    }
     let fotoUrl = null;
     if (foto) {
       const path = `${user.id}/${Date.now()}-${foto.name}`;
@@ -98,6 +128,19 @@ export default function NuevaRecetaPage() {
     setLoading(false);
     router.push("/dashboard/recetas");
   };
+
+  if (revisando) {
+    return <p className="text-sm text-[#6B6560]">Cargando...</p>;
+  }
+
+  if (bloqueado) {
+    return (
+      <div className="max-w-xl">
+        <h1 className="text-2xl font-semibold mb-4">Nueva receta</h1>
+        <AvisoPremium />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-2xl">

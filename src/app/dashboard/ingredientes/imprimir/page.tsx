@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatCOP } from "@/lib/utils";
+import { AvisoPremium, useDescargaPdf } from "@/components/AvisoPremium";
 
 type Ingredient = {
   id: string;
@@ -35,6 +36,7 @@ export default function ImprimirIngredientesPage() {
   const router = useRouter();
   const [items, setItems] = useState<Ingredient[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const { intentarDescarga, aviso } = useDescargaPdf();
 
   useEffect(() => {
     const load = async () => {
@@ -62,10 +64,11 @@ export default function ImprimirIngredientesPage() {
         <button onClick={() => router.push("/dashboard/ingredientes")} className="text-sm text-[#6B6560]">
           Volver a ingredientes
         </button>
-        <button onClick={() => window.print()} className="px-4 py-2 bg-[#C45C26] hover:bg-[#A34B1E] text-white text-sm rounded-xl">
+        <button onClick={intentarDescarga} className="px-4 py-2 bg-[#C45C26] hover:bg-[#A34B1E] text-white text-sm rounded-xl">
           Descargar PDF
         </button>
       </div>
+      {aviso && <div className="mb-6"><AvisoPremium /></div>}
       <p className="text-xs uppercase tracking-wide text-[#6B6560]">Listado del restaurante</p>
       <h1 className="text-2xl font-bold mb-2">Todos los ingredientes</h1>
       <p className="text-[#6B6560] mb-6">{items.length} productos · precio para cocina en gramos o ml</p>

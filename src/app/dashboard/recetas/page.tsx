@@ -3,15 +3,18 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { formatCOP } from "@/lib/utils";
+import { leerPremium, LIMITE_RECETAS } from "@/components/AvisoPremium";
 
 type Receta = { id: string; nombre: string; porciones: number; costo_porcion: number; precio_venta: number | null };
 
 export default function RecetasPage() {
   const [items, setItems] = useState<Receta[]>([]);
+  const [premium, setPremium] = useState<boolean | null>(null);
 
   useEffect(() => {
     const load = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { user, premium: esPremium } = await leerPremium();
+      setPremium(esPremium);
       if (!user) return;
       const { data } = await supabase
         .from("recipes")
@@ -38,6 +41,9 @@ export default function RecetasPage() {
           <p className="text-xs uppercase tracking-widest text-[#C45C26]">Paso 4</p>
           <h1 className="text-2xl sm:text-3xl font-semibold mt-1">Platos</h1>
           <p className="text-[#6B6560] mt-1 text-sm">Costea el plato completo. El food cost te dice si el precio está bien.</p>
+          {premium === false && (
+            <p className="text-sm text-[#C45C26] mt-2">{items.length} de {LIMITE_RECETAS} recetas usadas</p>
+          )}
         </div>
         <a href="/dashboard/recetas/nueva" className="px-4 py-2.5 bg-[#C45C26] text-white hover:bg-[#A34B1E] text-sm rounded-xl text-center">+ Nueva</a>
       </div>
