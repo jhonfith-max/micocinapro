@@ -30,15 +30,37 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [mensaje, setMensaje] = useState("");
+  const [recuperando, setRecuperando] = useState(false);
 
   const entrar = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError("");
+    setMensaje("");
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setLoading(false);
     if (error) setError(error.message);
     else router.push("/dashboard");
+  };
+
+  const recuperar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setMensaje("");
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/actualizar-contrasena`,
+    });
+    setLoading(false);
+    if (error) {
+      const texto = error.message.toLowerCase();
+      if (texto.includes("rate") || texto.includes("limit")) setError("Espera un momento antes de pedir otro correo.");
+      else if (texto.includes("invalid") || texto.includes("email")) setError("Revisa que el correo esté bien escrito.");
+      else setError(error.message);
+      return;
+    }
+    setMensaje("Revisa tu correo para restablecer la contraseña");
   };
 
   return (
@@ -127,12 +149,13 @@ export default function LoginPage() {
                 <span>📎</span> Tu cocina te espera
               </div>
               
-              <h1 className="text-xl font-bold text-[#1C1B19] mt-2">Entrar</h1>
-              <p className="mt-1 text-xs text-[#6B6560]">El costo de cada plato, claro y en orden.</p>
+              <h1 className="text-xl font-bold text-[#1C1B19] mt-2">{recuperando ? "Recuperar contraseña" : "Entrar"}</h1>
+              <p className="mt-1 text-xs text-[#6B6560]">{recuperando ? "Te enviamos un enlace a tu correo." : "El costo de cada plato, claro y en orden."}</p>
               
               {error && <p className="mt-2 text-xs text-red-500 font-medium">{error}</p>}
+              {mensaje && <p className="mt-2 text-xs text-[#C45C26] font-medium">{mensaje}</p>}
               
-              <form onSubmit={entrar} className="mt-5 flex-1 flex flex-col">
+              <form onSubmit={recuperando ? recuperar : entrar} className="mt-5 flex-1 flex flex-col">
                 <div className="space-y-4 flex-1">
                   <div>
                     <label className="block text-xs font-semibold text-[#6B6560] mb-1">Correo</label>
@@ -145,24 +168,38 @@ export default function LoginPage() {
                       placeholder="chef@restaurante.com"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#6B6560] mb-1">Contraseña</label>
-                    <input 
-                      required 
-                      type="password" 
-                      value={password} 
-                      onChange={(e) => setPassword(e.target.value)} 
-                      className="w-full px-3 py-2.5 bg-[#FAFAFA] border border-[#E8E4DF] rounded-md text-sm text-[#1C1B19] placeholder-[#A09A8D] focus:bg-white focus:ring-2 focus:ring-[#C45C26]/20 focus:border-[#C45C26] focus:outline-none transition-colors" 
-                      placeholder="••••••••"
-                    />
-                  </div>
+                  {!recuperando && (
+                    <div>
+                      <label className="block text-xs font-semibold text-[#6B6560] mb-1">Contraseña</label>
+                      <input 
+                        required 
+                        type="password" 
+                        value={password} 
+                        onChange={(e) => setPassword(e.target.value)} 
+                        className="w-full px-3 py-2.5 bg-[#FAFAFA] border border-[#E8E4DF] rounded-md text-sm text-[#1C1B19] placeholder-[#A09A8D] focus:bg-white focus:ring-2 focus:ring-[#C45C26]/20 focus:border-[#C45C26] focus:outline-none transition-colors" 
+                        placeholder="••••••••"
+                      />
+                    </div>
+                  )}
                 </div>
                 
                 <button 
                   disabled={loading} 
                   className="mt-6 w-full py-2.5 rounded-md text-white text-sm font-medium transition-all bg-[#C45C26] hover:bg-[#A34B1E] hover:shadow-lg hover:shadow-[#C45C26]/25 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  {loading ? "Entrando..." : "Entrar y costear ahora"}
+                  {loading ? (recuperando ? "Enviando..." : "Entrando...") : (recuperando ? "Enviar enlace" : "Entrar y costear ahora")}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecuperando((prev) => !prev);
+                    setError("");
+                    setMensaje("");
+                  }}
+                  className="mt-3 text-xs text-[#C45C26] hover:underline font-medium"
+                >
+                  {recuperando ? "Volver a entrar" : "¿Olvidaste tu contraseña?"}
                 </button>
                 
                 <button 
