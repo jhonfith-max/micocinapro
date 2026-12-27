@@ -49,9 +49,9 @@ export async function POST(req: NextRequest) {
         external_reference: user.id,
         payer: user.email ? { email: user.email } : undefined,
         back_urls: {
-          success: `${origin}/dashboard/activar`,
-          failure: `${origin}/dashboard/activar`,
-          pending: `${origin}/dashboard/activar`,
+          success: "https://micocinapro-dmd4q1c7y-jhon-team1.vercel.app/dashboard/activar?status=success",
+          failure: "https://micocinapro-dmd4q1c7y-jhon-team1.vercel.app/dashboard/activar?status=failure",
+          pending: "https://micocinapro-dmd4q1c7y-jhon-team1.vercel.app/dashboard/activar?status=pending",
         },
         ...(esPublico
           ? {
