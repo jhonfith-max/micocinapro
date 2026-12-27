@@ -2,30 +2,71 @@ import { NextRequest, NextResponse } from "next/server";
 import { MercadoPagoConfig, MerchantOrder, Payment, WebhookSignatureValidator, InvalidWebhookSignatureError } from "mercadopago";
 import { createClient } from "@supabase/supabase-js";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type NotificacionMp = {
+  type?: string;
+  topic?: string;
+  action?: string;
+  id?: string | number;
+  data?: { id?: string | number };
+};
+
+function logMp(paso: string, detalle: unknown) {
+  console.log("[mercadopago-webhook]", paso, detalle);
+}
 
 function leerUserId(externalReference?: string | null, metadata?: Record<string, unknown> | null) {
-  const candidatos = [
-    externalReference,
-    typeof metadata?.user_id === "string" ? metadata.user_id : null,
-    typeof metadata?.userId === "string" ? metadata.userId : null,
-  ];
-  return candidatos.find((valor) => !!valor && UUID_RE.test(valor)) || null;
+  const desdeReferencia = (externalReference || "").trim();
+  if (UUID_RE.test(desdeReferencia)) return desdeReferencia;
+
+  const candidatos = [metadata?.user_id, metadata?.userId, metadata?.external_reference];
+  for (const valor of candidatos) {
+    if (typeof valor === "string" && UUID_RE.test(valor.trim())) return valor.trim();
+  }
+  return null;
 }
 
 async function leerNotificacion(req: NextRequest) {
   const url = new URL(req.url);
-  const queryId = url.searchParams.get("data.id") || url.searchParams.get("id");
-  const queryTopic = url.searchParams.get("type") || url.searchParams.get("topic");
+  const query = Object.fromEntries(url.searchParams.entries());
+  let rawBody = "";
+  let body: NotificacionMp | null = null;
 
-  let body: { type?: string; topic?: string; action?: string; data?: { id?: string | number } } | null = null;
   if (req.method === "POST") {
-    body = await req.json().catch(() => null);
+    rawBody = await req.text();
+    if (rawBody) {
+      try {
+        body = JSON.parse(rawBody) as NotificacionMp;
+      } catch {
+        const form = new URLSearchParams(rawBody);
+        body = {
+          topic: form.get("topic") || form.get("type") || undefined,
+          id: form.get("id") || undefined,
+          data: { id: form.get("data.id") || form.get("id") || undefined },
+        };
+      }
+    }
   }
 
-  const topic = body?.type || body?.topic || queryTopic || "";
-  const id = String(body?.data?.id || queryId || "");
-  return { topic, id, dataId: url.searchParams.get("data.id") || id };
+  const topic = String(body?.type || body?.topic || query.type || query.topic || "");
+  const id = String(body?.data?.id || query["data.id"] || query.id || "");
+  const dataId = String(query["data.id"] || id);
+
+  logMp("notificacion recibida", {
+    method: req.method,
+    url: req.url,
+    query,
+    rawBody,
+    body,
+    topic,
+    id,
+    dataId,
+    xSignature: req.headers.get("x-signature") ? "presente" : "ausente",
+    xRequestId: req.headers.get("x-request-id"),
+  });
+
+  return { topic, id, dataId };
 }
 
 async function activarPremium(userId: string) {
@@ -40,6 +81,7 @@ async function activarPremium(userId: string) {
   });
 
   const { data, error } = await supabase.rpc("activar_premium_pago", { p_user_id: userId });
+  logMp("resultado activar_premium_pago", { userId, data, error: error?.message || null });
   if (error) throw new Error(error.message);
 
   const result = data as { ok?: boolean; message?: string } | null;
@@ -48,17 +90,39 @@ async function activarPremium(userId: string) {
 
 async function procesarPago(paymentId: string, client: MercadoPagoConfig) {
   const payment = await new Payment(client).get({ id: paymentId });
-  if (payment.status !== "approved") return;
-  if (payment.currency_id && payment.currency_id !== "COP") return;
+  logMp("pago consultado", {
+    paymentId,
+    status: payment.status,
+    currency_id: payment.currency_id,
+    transaction_amount: payment.transaction_amount,
+    external_reference: payment.external_reference,
+    metadata: payment.metadata,
+  });
+
+  if (payment.status !== "approved") {
+    logMp("pago no aprobado", { paymentId, status: payment.status });
+    return;
+  }
 
   const userId = leerUserId(payment.external_reference, payment.metadata as Record<string, unknown> | null);
-  if (!userId) return;
+  logMp("user_id extraido", { paymentId, external_reference: payment.external_reference, userId });
+  if (!userId) {
+    logMp("no se encontro user_id en external_reference ni metadata", { paymentId });
+    return;
+  }
 
   await activarPremium(userId);
+  logMp("premium activado", { paymentId, userId });
 }
 
 async function procesarOrden(orderId: string, client: MercadoPagoConfig) {
   const order = await new MerchantOrder(client).get({ merchantOrderId: orderId });
+  logMp("orden consultada", {
+    orderId,
+    external_reference: order.external_reference,
+    payments: order.payments,
+  });
+
   const pagos = order.payments || [];
   for (const pago of pagos) {
     if (pago.id && pago.status === "approved") {
@@ -70,11 +134,13 @@ async function procesarOrden(orderId: string, client: MercadoPagoConfig) {
 async function manejarWebhook(req: NextRequest) {
   const { topic, id, dataId } = await leerNotificacion(req);
   if (!id) {
+    logMp("notificacion sin id", { topic });
     return NextResponse.json({ received: true }, { status: 200 });
   }
 
   const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
   if (!accessToken) {
+    logMp("falta MERCADOPAGO_ACCESS_TOKEN", {});
     return NextResponse.json({ error: "Falta configurar MERCADOPAGO_ACCESS_TOKEN." }, { status: 500 });
   }
 
@@ -87,8 +153,10 @@ async function manejarWebhook(req: NextRequest) {
         dataId,
         secret,
       });
+      logMp("firma valida", { dataId });
     } catch (error) {
       if (error instanceof InvalidWebhookSignatureError) {
+        logMp("firma invalida", { dataId, reason: error.reason });
         return NextResponse.json({ error: "Firma inválida." }, { status: 401 });
       }
       throw error;
@@ -97,14 +165,26 @@ async function manejarWebhook(req: NextRequest) {
 
   try {
     const client = new MercadoPagoConfig({ accessToken });
-    if (topic.includes("merchant_order")) {
+    const esOrden = topic.includes("merchant_order");
+
+    if (esOrden) {
       await procesarOrden(id, client);
     } else {
-      await procesarPago(id, client);
+      try {
+        await procesarPago(id, client);
+      } catch (error) {
+        logMp("fallo consulta de pago, se intenta merchant_order", {
+          id,
+          error: error instanceof Error ? error.message : error,
+        });
+        await procesarOrden(id, client);
+      }
     }
+
     return NextResponse.json({ received: true }, { status: 200 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "No se pudo procesar el webhook.";
+    logMp("error procesando webhook", { id, topic, message });
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
