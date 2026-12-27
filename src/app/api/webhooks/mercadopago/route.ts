@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { MercadoPagoConfig, MerchantOrder, Payment, WebhookSignatureValidator, InvalidWebhookSignatureError } from "mercadopago";
 import { createClient } from "@supabase/supabase-js";
 
-const PRECIO_PREMIUM_COP = 99000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function leerUserId(externalReference?: string | null, metadata?: Record<string, unknown> | null) {
@@ -50,10 +49,7 @@ async function activarPremium(userId: string) {
 async function procesarPago(paymentId: string, client: MercadoPagoConfig) {
   const payment = await new Payment(client).get({ id: paymentId });
   if (payment.status !== "approved") return;
-
-  const monto = Number(payment.transaction_amount || 0);
   if (payment.currency_id && payment.currency_id !== "COP") return;
-  if (monto !== PRECIO_PREMIUM_COP) return;
 
   const userId = leerUserId(payment.external_reference, payment.metadata as Record<string, unknown> | null);
   if (!userId) return;
