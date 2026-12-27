@@ -112,7 +112,7 @@ export default function ActivarPage() {
               disabled={pagando || enviando}
               className="w-full px-6 py-3 bg-[#009EE3] text-white hover:bg-[#0082BD] rounded-xl text-sm disabled:opacity-50"
             >
-              {pagando ? "Redirigiendo..." : "Pagar $99.000 con Mercado Pago"}
+              {pagando ? "Redirigiendo..." : "Pagar $39.000 con Mercado Pago"}
             </button>
 
             <form onSubmit={activar} className="space-y-4">
