@@ -53,7 +53,12 @@ export async function POST(req: NextRequest) {
           failure: `${origin}/dashboard/activar`,
           pending: `${origin}/dashboard/activar`,
         },
-        ...(esPublico ? { auto_return: "approved" } : {}),
+        ...(esPublico
+          ? {
+              auto_return: "approved",
+              notification_url: `${origin}/api/webhooks/mercadopago`,
+            }
+          : {}),
       },
     });
 
