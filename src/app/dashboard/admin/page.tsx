@@ -21,13 +21,17 @@ type ActivationCode = {
   used: boolean;
   used_by: string | null;
   created_at: string;
-  profiles: { email: string | null; nombre_restaurante: string | null } | null;
+  usuario: { email: string | null; nombre_restaurante: string | null } | null;
 };
 
 function generarCodigo() {
   const bytes = new Uint8Array(8);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (byte) => ALFABETO[byte % ALFABETO.length]).join("");
+}
+
+function nombreUsuario(usuario: ActivationCode["usuario"], usedBy: string | null) {
+  return usuario?.nombre_restaurante || usuario?.email || usedBy || "Usuario";
 }
 
 export default function AdminPage() {
@@ -42,13 +46,36 @@ export default function AdminPage() {
   const [creando, setCreando] = useState(false);
   const [mensajeCodigo, setMensajeCodigo] = useState<string | null>(null);
 
-  const cargarCodigos = async () => {
+  const cargarCodigos = async (lista: Profile[]) => {
     const { data, error: codesError } = await supabase
       .from("activation_codes")
-      .select("id, code, used, used_by, created_at, profiles(email, nombre_restaurante)")
+      .select("id, code, used, used_by, created_at")
       .order("created_at", { ascending: false });
-    if (codesError) setError(codesError.message);
-    setCodes((data || []) as ActivationCode[]);
+    if (codesError) {
+      setError(codesError.message);
+      setCodes([]);
+      return;
+    }
+
+    const porId = new Map(lista.map((profile) => [profile.id, profile]));
+    const faltantes = Array.from(
+      new Set((data || []).map((item) => item.used_by).filter((id): id is string => !!id && !porId.has(id)))
+    );
+
+    if (faltantes.length > 0) {
+      const { data: extras } = await supabase
+        .from("profiles")
+        .select("id, email, nombre_restaurante, nombre_responsable, premium")
+        .in("id", faltantes);
+      for (const profile of extras || []) porId.set(profile.id, profile);
+    }
+
+    setCodes(
+      (data || []).map((item) => ({
+        ...item,
+        usuario: item.used_by ? porId.get(item.used_by) || null : null,
+      }))
+    );
   };
 
   useEffect(() => {
@@ -66,8 +93,9 @@ export default function AdminPage() {
         .order("email");
 
       if (queryError) setError(queryError.message);
-      setProfiles(data || []);
-      await cargarCodigos();
+      const lista = data || [];
+      setProfiles(lista);
+      await cargarCodigos(lista);
       setLoading(false);
     };
 
@@ -113,7 +141,7 @@ export default function AdminPage() {
 
     setCodigoManual("");
     setMensajeCodigo("Código creado: " + code);
-    await cargarCodigos();
+    await cargarCodigos(profiles);
   };
 
   if (!allowed) {
@@ -207,7 +235,7 @@ export default function AdminPage() {
                   <p>{item.used ? "Usado" : "Disponible"}</p>
                   {item.used && (
                     <p className="text-xs mt-0.5">
-                      {item.profiles?.email || item.profiles?.nombre_restaurante || item.used_by || "Usuario"}
+                      {nombreUsuario(item.usuario, item.used_by)}
                     </p>
                   )}
                 </div>

@@ -60,26 +60,35 @@ export default function ActivarPage() {
     setMensaje(null);
     setError(null);
 
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.access_token) {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        setPagando(false);
+        setError("Inicia sesión para pagar.");
+        return;
+      }
+
+      const res = await fetch("/api/create-preference", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          "Content-Type": "application/json",
+        },
+      });
+      const body = await res.json().catch(() => null) as { init_point?: string; error?: string } | null;
+      const checkout = body?.init_point;
+
+      if (!res.ok || !checkout) {
+        setPagando(false);
+        setError(body?.error || "No se pudo iniciar el pago con Mercado Pago.");
+        return;
+      }
+
+      window.location.assign(checkout);
+    } catch {
       setPagando(false);
-      setError("Inicia sesión para pagar.");
-      return;
+      setError("No se pudo conectar con Mercado Pago.");
     }
-
-    const res = await fetch("/api/create-preference", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    });
-    const body = await res.json().catch(() => null) as { init_point?: string; error?: string } | null;
-
-    if (!res.ok || !body?.init_point) {
-      setPagando(false);
-      setError(body?.error || "No se pudo iniciar el pago con Mercado Pago.");
-      return;
-    }
-
-    window.location.href = body.init_point;
   };
 
   if (loading) {
