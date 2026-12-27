@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { MercadoPagoConfig, Preference } from "mercadopago";
 import { createClient } from "@supabase/supabase-js";
 
-const PRECIO_PREMIUM_COP = 99000;
+const PRECIO_PREMIUM_COP = 1000;
 
 export async function POST(req: NextRequest) {
   const authHeader = req.headers.get("authorization") || "";
