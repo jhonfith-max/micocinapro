@@ -10,6 +10,7 @@ export default function ActivarPage() {
   const [premium, setPremium] = useState(false);
   const [loading, setLoading] = useState(true);
   const [enviando, setEnviando] = useState(false);
+  const [pagando, setPagando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,6 +55,33 @@ export default function ActivarPage() {
     setCodigo("");
   };
 
+  const pagar = async () => {
+    setPagando(true);
+    setMensaje(null);
+    setError(null);
+
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      setPagando(false);
+      setError("Inicia sesión para pagar.");
+      return;
+    }
+
+    const res = await fetch("/api/create-preference", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    });
+    const body = await res.json().catch(() => null) as { init_point?: string; error?: string } | null;
+
+    if (!res.ok || !body?.init_point) {
+      setPagando(false);
+      setError(body?.error || "No se pudo iniciar el pago con Mercado Pago.");
+      return;
+    }
+
+    window.location.href = body.init_point;
+  };
+
   if (loading) {
     return <p className="text-sm text-[#6B6560]">Cargando...</p>;
   }
@@ -62,30 +90,41 @@ export default function ActivarPage() {
     <div className="max-w-xl">
       <p className="text-xs uppercase tracking-widest text-[#C45C26]">Cuenta</p>
       <h1 className="text-2xl sm:text-3xl font-semibold mt-1">Activar premium</h1>
-      <p className="text-[#6B6560] mt-1 mb-6 text-sm">Ingresa el código que te entregaron para activar tu cuenta.</p>
+      <p className="text-[#6B6560] mt-1 mb-6 text-sm">Paga la activación o ingresa el código que te entregaron.</p>
 
       <div className="bg-white border border-[#E8E4DF] rounded-2xl p-5 sm:p-6">
         {premium ? (
           <p className="text-sm text-[#C45C26]">Tu cuenta ya es premium.</p>
         ) : (
-          <form onSubmit={activar} className="space-y-4">
-            <div>
-              <label className="block text-sm text-[#6B6560] mb-1">Código de activación</label>
-              <input
-                required
-                value={codigo}
-                onChange={(e) => setCodigo(e.target.value.toUpperCase())}
-                placeholder="ABCD2345"
-                className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl tracking-wide"
-              />
-            </div>
+          <div className="space-y-6">
             <button
-              disabled={enviando}
-              className="px-6 py-3 bg-[#C45C26] text-white hover:bg-[#A34B1E] rounded-xl text-sm disabled:opacity-50"
+              type="button"
+              onClick={pagar}
+              disabled={pagando || enviando}
+              className="w-full px-6 py-3 bg-[#009EE3] text-white hover:bg-[#0082BD] rounded-xl text-sm disabled:opacity-50"
             >
-              {enviando ? "Activando..." : "Activar"}
+              {pagando ? "Redirigiendo..." : "Pagar $99.000 con Mercado Pago"}
             </button>
-          </form>
+
+            <form onSubmit={activar} className="space-y-4">
+              <div>
+                <label className="block text-sm text-[#6B6560] mb-1">Código de activación</label>
+                <input
+                  required
+                  value={codigo}
+                  onChange={(e) => setCodigo(e.target.value.toUpperCase())}
+                  placeholder="ABCD2345"
+                  className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl tracking-wide"
+                />
+              </div>
+              <button
+                disabled={enviando || pagando}
+                className="px-6 py-3 bg-[#C45C26] text-white hover:bg-[#A34B1E] rounded-xl text-sm disabled:opacity-50"
+              >
+                {enviando ? "Activando..." : "Activar"}
+              </button>
+            </form>
+          </div>
         )}
         {mensaje && <p className="text-sm text-[#C45C26] mt-4">{mensaje}</p>}
         {error && <p className="text-sm text-red-600 mt-4">{error}</p>}
