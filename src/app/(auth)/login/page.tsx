@@ -38,10 +38,22 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     setMensaje("");
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setLoading(false);
-    if (error) setError(error.message);
-    else router.push("/dashboard");
+    if (error) {
+      const texto = error.message.toLowerCase();
+      if (texto.includes("invalid") || texto.includes("credentials")) {
+        setError("El correo o la contraseña no coinciden. Revísalos e inténtalo de nuevo.");
+      } else if (texto.includes("confirm")) {
+        setError("Confirma tu correo antes de entrar. Revisa tu bandeja de entrada.");
+      } else if (texto.includes("rate") || texto.includes("limit")) {
+        setError("Hubo demasiados intentos. Espera un momento y vuelve a probar.");
+      } else {
+        setError("No pudimos iniciar sesión. Revisa tus datos e inténtalo de nuevo.");
+      }
+      return;
+    }
+    router.push("/dashboard");
   };
 
   const recuperar = async (e: React.FormEvent) => {
@@ -82,7 +94,6 @@ export default function LoginPage() {
         .drop-in { animation: dropIn .6s cubic-bezier(.2,.8,.2,1) both; }
         .paper-texture {
           background-color: #FFFFFF;
-          background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23noise)' opacity='0.02'/%3E%3C/svg%3E");
         }
       `}</style>
 
@@ -97,7 +108,7 @@ export default function LoginPage() {
         >
           El error que quiebra a los restaurantes no es la comida, es no saber cuánto cuesta.
         </h1>
-        <p className="mt-5 text-sm text-[#6B6560] lg:hidden">Desliza para ver los pasos ↓</p>
+        <p className="mt-5 text-sm text-[#6B6560] lg:hidden">Entra para seguir costeando tu carta.</p>
       </div>
 
       {/* CONTENEDOR DE TARJETAS */}
@@ -105,7 +116,7 @@ export default function LoginPage() {
         <div className="w-full flex flex-col gap-8 pb-6 lg:grid lg:grid-cols-5 lg:gap-5 lg:pb-0 items-stretch">
           
           {PASOS.map((p, i) => (
-            <div key={p.n} className="w-full lg:min-w-0 drop-in flex" style={{ animationDelay: `${i * 0.1}s` }}>
+            <div key={p.n} className="order-2 w-full lg:order-none lg:min-w-0 drop-in flex" style={{ animationDelay: `${i * 0.1}s` }}>
               <div 
                 className={`relative w-full min-h-[340px] p-6 sm:p-7 lg:p-6 paper-texture rounded-sm flex flex-col border border-[#EBE8E0] shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:-translate-y-1.5 hover:shadow-[0_12px_30px_rgba(0,0,0,0.08)] transition-all duration-300 ease-out ${p.rot}`}
               >
@@ -141,43 +152,45 @@ export default function LoginPage() {
           ))}
 
           {/* LOGIN CARD */}
-          <div className="w-full lg:min-w-0 drop-in flex my-4 lg:my-0" style={{ animationDelay: "0.5s" }}>
-            <div className="relative w-full min-h-[340px] paper-texture border border-[#D1C9B6] rounded-sm p-6 py-8 lg:p-6 lg:pt-9 flex flex-col shadow-[0_8px_30px_rgba(0,0,0,0.06)]">
-              <Cinta />
+          <div className="order-1 w-full lg:order-none lg:min-w-0 drop-in flex my-4 lg:my-0" style={{ animationDelay: "0.5s" }}>
+            <div className="relative w-full min-h-[340px] bg-white border-2 border-[#C45C26] rounded-2xl p-6 py-8 lg:p-6 lg:pt-9 flex flex-col shadow-[0_16px_40px_rgba(196,92,38,0.16)]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C45C26]">
+                {recuperando ? "Recuperar acceso" : "Acceso"}
+              </p>
               
-              <div className="absolute top-3 right-3 text-[#C45C26] flex items-center gap-1 z-20 bg-white/50 px-2 py-1 rounded backdrop-blur-sm" style={{ fontFamily: "Caveat, cursive", fontSize: "19px" }}>
-                <span>📎</span> Tu cocina te espera
-              </div>
+              <h2 className="text-2xl font-semibold text-[#1C1B19] mt-2">{recuperando ? "Recuperar contraseña" : "Entrar a tu cocina"}</h2>
+              <p className="mt-1 text-sm text-[#6B6560]">{recuperando ? "Te enviamos un enlace a tu correo." : "Ingresa y sigue costeando tu carta."}</p>
               
-              <h1 className="text-xl font-bold text-[#1C1B19] mt-2">{recuperando ? "Recuperar contraseña" : "Entrar"}</h1>
-              <p className="mt-1 text-xs text-[#6B6560]">{recuperando ? "Te enviamos un enlace a tu correo." : "El costo de cada plato, claro y en orden."}</p>
-              
-              {error && <p className="mt-2 text-xs text-red-500 font-medium">{error}</p>}
-              {mensaje && <p className="mt-2 text-xs text-[#C45C26] font-medium">{mensaje}</p>}
+              {error && <p role="alert" className="mt-3 rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+              {mensaje && <p role="status" className="mt-3 rounded-xl border border-[#E8E4DF] bg-[#F6F4F1] px-3 py-2 text-sm text-[#C45C26]">{mensaje}</p>}
               
               <form onSubmit={recuperando ? recuperar : entrar} className="mt-5 flex-1 flex flex-col">
                 <div className="space-y-4 flex-1">
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6560] mb-1">Correo</label>
+                    <label htmlFor="login-email" className="block text-xs font-semibold text-[#1C1B19] mb-1.5">Correo electrónico</label>
                     <input 
+                      id="login-email"
                       required 
                       type="email" 
                       value={email} 
                       onChange={(e) => setEmail(e.target.value)} 
-                      className="w-full px-3 py-2.5 bg-[#FAFAFA] border border-[#E8E4DF] rounded-md text-sm text-[#1C1B19] placeholder-[#A09A8D] focus:bg-white focus:ring-2 focus:ring-[#C45C26]/20 focus:border-[#C45C26] focus:outline-none transition-colors" 
+                      autoComplete="email"
+                      className="w-full px-4 py-3 bg-[#FAFAFA] border border-[#E8E4DF] rounded-xl text-sm text-[#1C1B19] placeholder-[#A09A8D] focus:bg-white focus:ring-2 focus:ring-[#C45C26]/20 focus:border-[#C45C26] focus:outline-none transition-colors" 
                       placeholder="chef@restaurante.com"
                     />
                   </div>
                   {!recuperando && (
                     <div>
-                      <label className="block text-xs font-semibold text-[#6B6560] mb-1">Contraseña</label>
+                      <label htmlFor="login-password" className="block text-xs font-semibold text-[#1C1B19] mb-1.5">Contraseña</label>
                       <input 
+                        id="login-password"
                         required 
                         type="password" 
                         value={password} 
                         onChange={(e) => setPassword(e.target.value)} 
-                        className="w-full px-3 py-2.5 bg-[#FAFAFA] border border-[#E8E4DF] rounded-md text-sm text-[#1C1B19] placeholder-[#A09A8D] focus:bg-white focus:ring-2 focus:ring-[#C45C26]/20 focus:border-[#C45C26] focus:outline-none transition-colors" 
-                        placeholder="••••••••"
+                        autoComplete="current-password"
+                        className="w-full px-4 py-3 bg-[#FAFAFA] border border-[#E8E4DF] rounded-xl text-sm text-[#1C1B19] placeholder-[#A09A8D] focus:bg-white focus:ring-2 focus:ring-[#C45C26]/20 focus:border-[#C45C26] focus:outline-none transition-colors" 
+                        placeholder="Tu contraseña"
                       />
                     </div>
                   )}
@@ -185,9 +198,9 @@ export default function LoginPage() {
                 
                 <button 
                   disabled={loading} 
-                  className="mt-6 w-full py-2.5 rounded-md text-white text-sm font-medium transition-all bg-[#C45C26] hover:bg-[#A34B1E] hover:shadow-lg hover:shadow-[#C45C26]/25 disabled:opacity-70 disabled:cursor-not-allowed"
+                  className="mt-6 w-full py-3.5 rounded-xl text-white text-sm font-semibold transition-all bg-[#C45C26] hover:bg-[#A34B1E] shadow-[0_8px_20px_rgba(196,92,38,0.22)] disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  {loading ? (recuperando ? "Enviando..." : "Entrando...") : (recuperando ? "Enviar enlace" : "Entrar y costear ahora")}
+                  {loading ? (recuperando ? "Enviando..." : "Entrando...") : (recuperando ? "Enviar enlace" : "Entrar y costear")}
                 </button>
 
                 <button

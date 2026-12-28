@@ -57,13 +57,10 @@ export default function HomePage() {
               className="mt-4 max-w-2xl text-5xl font-semibold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl"
               style={{ fontFamily: "Playfair Display, serif" }}
             >
-              Costea tu carta completa en minutos
+              Sabe cuánto te cuesta y cuánto te deja cada plato
             </h1>
-            <p className="mt-3 text-sm text-[#A39E97]">
-              Usado por chefs y dueños de restaurante en Colombia
-            </p>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-[#6B6560] sm:text-lg">
-              Deja de adivinar el costo de cada plato. MiCocinaPro conecta compras, mermas y recetas para que sepas el food cost y el precio de venta.
+              Costea tu carta con compras reales, mermas y food cost. El precio de venta sale del margen, no de una estimación.
             </p>
 
             <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
@@ -81,7 +78,7 @@ export default function HomePage() {
               </Link>
             </div>
             <p className="mt-4 max-w-md text-sm leading-relaxed text-[#A39E97]">
-              Usado por chefs que quieren saber exactamente cuánto cuesta cada plato
+              Usado por chefs y dueños de restaurante en Colombia
             </p>
           </div>
 

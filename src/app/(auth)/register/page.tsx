@@ -162,12 +162,12 @@ export default function RegisterPage() {
           </div>
 
           {error && (
-            <div className="mb-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div role="alert" className="mb-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
           {mensaje && (
-            <div className="mb-5 rounded-xl border border-[#E8E4DF] bg-[#F6F4F1] px-4 py-3 text-sm text-[#C45C26]">
+            <div role="status" className="mb-5 rounded-xl border border-[#E8E4DF] bg-[#F6F4F1] px-4 py-3 text-sm text-[#C45C26]">
               {mensaje}
             </div>
           )}
@@ -276,7 +276,7 @@ export default function RegisterPage() {
 
             <button
               disabled={loading}
-              className="w-full py-3.5 mt-2 rounded-xl text-white text-sm font-medium bg-[#C45C26] hover:bg-[#A34B1E] shadow-[0_8px_20px_rgba(196,92,38,0.22)] hover:shadow-[0_10px_24px_rgba(196,92,38,0.28)] disabled:opacity-70 disabled:cursor-not-allowed transition-all"
+              className="w-full py-4 mt-3 rounded-xl text-white text-base font-semibold bg-[#C45C26] hover:bg-[#A34B1E] shadow-[0_10px_24px_rgba(196,92,38,0.28)] hover:shadow-[0_12px_28px_rgba(196,92,38,0.34)] disabled:opacity-70 disabled:cursor-not-allowed transition-all"
             >
               {loading ? "Creando cuenta..." : "Crear cuenta"}
             </button>
