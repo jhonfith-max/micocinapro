@@ -5,14 +5,17 @@ import { BrandMark } from "@/components/BrandMark";
 
 const BENEFICIOS = [
   {
+    n: "01",
     titulo: "Sin Excel",
     texto: "Carga compras, recetas y precios en un solo lugar. El costo de cada plato queda calculado.",
   },
   {
+    n: "02",
     titulo: "Mermas reales",
     texto: "Registra lo que se pierde al limpiar y cocinar. El food cost usa el rendimiento real.",
   },
   {
+    n: "03",
     titulo: "Precio justo",
     texto: "Define tu margen y obtén un precio de venta que cubre el costo y protege la utilidad.",
   },
@@ -51,7 +54,7 @@ export default function HomePage() {
               Costeo para restaurantes
             </p>
             <h1
-              className="mt-4 max-w-xl text-4xl leading-[1.08] sm:text-5xl lg:text-6xl"
+              className="mt-4 max-w-2xl text-5xl font-semibold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl"
               style={{ fontFamily: "Playfair Display, serif" }}
             >
               Costea tu carta completa en minutos
@@ -74,6 +77,9 @@ export default function HomePage() {
                 Iniciar sesión
               </Link>
             </div>
+            <p className="mt-4 max-w-md text-sm leading-relaxed text-[#A39E97]">
+              Usado por chefs que quieren saber exactamente cuánto cuesta cada plato
+            </p>
           </div>
 
           <div className="rounded-2xl border border-[#E8E4DF] bg-white p-5 shadow-[0_16px_40px_rgba(28,27,25,0.06)] sm:p-6">
@@ -110,7 +116,10 @@ export default function HomePage() {
               </div>
               <div>
                 <p className="text-[11px] uppercase tracking-wide text-[#6B6560]">Margen</p>
-                <p className="mt-1 text-sm font-semibold text-[#C45C26] sm:text-base">71%</p>
+                <p className="mt-1 text-xl font-bold leading-none text-[#A34B1E] sm:text-2xl">71%</p>
+                <span className="mt-2 inline-flex whitespace-nowrap rounded-full bg-[#C45C26] px-2 py-0.5 text-[10px] font-semibold text-white">
+                  Margen saludable
+                </span>
               </div>
             </div>
 
@@ -126,7 +135,13 @@ export default function HomePage() {
               key={beneficio.titulo}
               className="rounded-2xl border border-[#E8E4DF] bg-white p-5 shadow-[0_8px_24px_rgba(28,27,25,0.04)] sm:p-6"
             >
-              <h3 className="text-base font-semibold">{beneficio.titulo}</h3>
+              <p
+                className="text-3xl leading-none text-[#C45C26]/35"
+                style={{ fontFamily: "Playfair Display, serif" }}
+              >
+                {beneficio.n}
+              </p>
+              <h3 className="mt-4 text-base font-semibold">{beneficio.titulo}</h3>
               <p className="mt-2 text-sm leading-relaxed text-[#6B6560]">{beneficio.texto}</p>
             </article>
           ))}
