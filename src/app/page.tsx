@@ -59,6 +59,9 @@ export default function HomePage() {
             >
               Costea tu carta completa en minutos
             </h1>
+            <p className="mt-3 text-sm text-[#A39E97]">
+              Usado por chefs y dueños de restaurante en Colombia
+            </p>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-[#6B6560] sm:text-lg">
               Deja de adivinar el costo de cada plato. MiCocinaPro conecta compras, mermas y recetas para que sepas el food cost y el precio de venta.
             </p>
@@ -116,8 +119,8 @@ export default function HomePage() {
               </div>
               <div>
                 <p className="text-[11px] uppercase tracking-wide text-[#6B6560]">Margen</p>
-                <p className="mt-1 text-xl font-bold leading-none text-[#A34B1E] sm:text-2xl">71%</p>
-                <span className="mt-2 inline-flex whitespace-nowrap rounded-full bg-[#C45C26] px-2 py-0.5 text-[10px] font-semibold text-white">
+                <p className="mt-1 text-2xl font-bold leading-none text-[#1F7A4D] sm:text-3xl">71%</p>
+                <span className="mt-2 inline-flex whitespace-nowrap rounded-full bg-[#1F7A4D] px-2 py-0.5 text-[10px] font-semibold text-white">
                   Margen saludable
                 </span>
               </div>
@@ -145,6 +148,21 @@ export default function HomePage() {
               <p className="mt-2 text-sm leading-relaxed text-[#6B6560]">{beneficio.texto}</p>
             </article>
           ))}
+        </section>
+
+        <section className="mt-10 rounded-2xl border border-[#E8E4DF] bg-white px-6 py-10 text-center shadow-[0_8px_24px_rgba(28,27,25,0.04)] sm:mt-14 sm:px-10 sm:py-12">
+          <p
+            className="text-6xl font-semibold leading-none text-[#C45C26] sm:text-7xl"
+            style={{ fontFamily: "Playfair Display, serif" }}
+          >
+            10
+          </p>
+          <p className="mt-3 text-xl font-semibold text-[#1C1B19] sm:text-2xl">
+            Costea un plato en menos de 10 minutos
+          </p>
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#6B6560]">
+            Carga la receta, revisa el food cost y define el precio de venta sin armar una hoja de cálculo.
+          </p>
         </section>
       </main>
     </div>
