@@ -82,6 +82,7 @@ export default function IngredientesPage() {
   const [unidadNuevo, setUnidadNuevo] = useState("kg");
   const [precioNuevo, setPrecioNuevo] = useState("");
   const [cantidadNuevo, setCantidadNuevo] = useState("1");
+  const [categoriaNuevo, setCategoriaNuevo] = useState("Otros");
 
   const [precioGuardado, setPrecioGuardado] = useState("");
   const [cantidadGuardado, setCantidadGuardado] = useState("1");
@@ -171,9 +172,6 @@ export default function IngredientesPage() {
     actuales[id] = categoria;
     window.localStorage.setItem(CATEGORIA_LOCAL_KEY, JSON.stringify(actuales));
   };
-
-  const categoriaDesdeCatalogo = (nombre: string) =>
-    CATALOGO.find((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre))?.categoria;
 
   const resolverCategoria = (item: Ingredient) => {
     if (item.categoria && CATEGORIAS_USUARIO.includes(item.categoria)) return item.categoria;
@@ -281,7 +279,7 @@ export default function IngredientesPage() {
 
     const precio_por_unidad = precioNum / cantidadNum;
 
-    const categoriaNueva = categoriaDesdeCatalogo(nombreNuevo) || "Otros";
+    const categoriaNueva = CATEGORIAS_USUARIO.includes(categoriaNuevo) ? categoriaNuevo : "Otros";
     const payload = {
       user_id: user.id,
       nombre: nombreNuevo.trim(),
@@ -313,6 +311,7 @@ export default function IngredientesPage() {
       setNombreNuevo("");
       setPrecioNuevo("");
       setCantidadNuevo("1");
+      setCategoriaNuevo("Otros");
       setConfirmarDuplicadoNuevo(false);
       setError(null);
       mostrarExito();
@@ -557,6 +556,18 @@ export default function IngredientesPage() {
                 </select>
               </div>
               <div>
+                <label className="block text-xs mb-1 text-gray-600">Categoría</label>
+                <select
+                  value={categoriaNuevo}
+                  onChange={(e) => setCategoriaNuevo(e.target.value)}
+                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                >
+                  {CATEGORIAS_USUARIO.map((categoria) => (
+                    <option key={categoria} value={categoria}>{categoria}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label className="block text-xs mb-1 text-gray-600">¿Cuánto te cuesta?</label>
                 <input type="number" value={precioNuevo} onChange={(e) => setPrecioNuevo(e.target.value)} required className="w-full px-3 py-2 border rounded-lg text-sm" />
               </div>
@@ -576,6 +587,7 @@ export default function IngredientesPage() {
                 type="button"
                 onClick={() => {
                   setMostrarFormularioNuevo(false);
+                  setCategoriaNuevo("Otros");
                   setConfirmarDuplicadoNuevo(false);
                   setAdvertencia("");
                 }}
