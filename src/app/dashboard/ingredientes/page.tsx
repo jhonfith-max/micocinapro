@@ -38,6 +38,7 @@ const CATEGORIAS_USUARIO = [
 ];
 
 const CATEGORIA_LOCAL_KEY = "micocinapro-categorias-ingredientes";
+const CREAR_CATEGORIA = "__crear_categoria__";
 
 const UNIDADES = [
   "kg",
@@ -83,6 +84,7 @@ export default function IngredientesPage() {
   const [precioNuevo, setPrecioNuevo] = useState("");
   const [cantidadNuevo, setCantidadNuevo] = useState("1");
   const [categoriaNuevo, setCategoriaNuevo] = useState("Otros");
+  const [nombreCategoriaNueva, setNombreCategoriaNueva] = useState("");
 
   const [precioGuardado, setPrecioGuardado] = useState("");
   const [cantidadGuardado, setCantidadGuardado] = useState("1");
@@ -173,12 +175,29 @@ export default function IngredientesPage() {
     window.localStorage.setItem(CATEGORIA_LOCAL_KEY, JSON.stringify(actuales));
   };
 
+  const normalizarCategoria = (valor?: string | null) => {
+    const limpia = valor?.trim();
+    if (!limpia || limpia === CREAR_CATEGORIA) return "";
+    return limpia;
+  };
+
   const resolverCategoria = (item: Ingredient) => {
-    if (item.categoria && CATEGORIAS_USUARIO.includes(item.categoria)) return item.categoria;
-    const local = typeof window !== "undefined" ? leerCategoriasLocales()[item.id] : undefined;
-    if (local && CATEGORIAS_USUARIO.includes(local)) return local;
+    const guardada = normalizarCategoria(item.categoria);
+    if (guardada) return guardada;
+    const local = typeof window !== "undefined" ? normalizarCategoria(leerCategoriasLocales()[item.id]) : "";
+    if (local) return local;
     return "Otros";
   };
+
+  const categoriasPersonalizadas = Array.from(
+    new Set(
+      ingredients
+        .map((item) => resolverCategoria(item))
+        .filter((categoria) => !CATEGORIAS_USUARIO.includes(categoria))
+    )
+  ).sort((a, b) => a.localeCompare(b, "es"));
+
+  const categoriasDisponibles = [...CATEGORIAS_USUARIO, ...categoriasPersonalizadas];
 
   const yaLoTiene = (nombre: string) =>
     ingredients.some((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre));
@@ -271,6 +290,11 @@ export default function IngredientesPage() {
       return;
     }
 
+    if (categoriaNuevo === CREAR_CATEGORIA && !nombreCategoriaNueva.trim()) {
+      setError("Escribe el nombre de la nueva categoría");
+      return;
+    }
+
     if (yaLoTiene(nombreNuevo) && !confirmarDuplicadoNuevo) {
       setConfirmarDuplicadoNuevo(true);
       setAdvertencia(`Ya tienes "${nombreNuevo.trim()}". Si lo guardas de nuevo, se agregará otra vez.`);
@@ -279,7 +303,10 @@ export default function IngredientesPage() {
 
     const precio_por_unidad = precioNum / cantidadNum;
 
-    const categoriaNueva = CATEGORIAS_USUARIO.includes(categoriaNuevo) ? categoriaNuevo : "Otros";
+    const categoriaNueva =
+      categoriaNuevo === CREAR_CATEGORIA
+        ? nombreCategoriaNueva.trim()
+        : normalizarCategoria(categoriaNuevo) || "Otros";
     const payload = {
       user_id: user.id,
       nombre: nombreNuevo.trim(),
@@ -312,6 +339,7 @@ export default function IngredientesPage() {
       setPrecioNuevo("");
       setCantidadNuevo("1");
       setCategoriaNuevo("Otros");
+      setNombreCategoriaNueva("");
       setConfirmarDuplicadoNuevo(false);
       setError(null);
       mostrarExito();
@@ -467,7 +495,7 @@ export default function IngredientesPage() {
           onChange={(e) => setCategoriaGuardado(e.target.value)}
           className="w-full px-3 py-2 border rounded-lg text-sm"
         >
-          {CATEGORIAS_USUARIO.map((categoria) => (
+          {categoriasDisponibles.map((categoria) => (
             <option key={categoria} value={categoria}>{categoria}</option>
           ))}
         </select>
@@ -524,6 +552,8 @@ export default function IngredientesPage() {
           <button
             onClick={() => {
               setMostrarFormularioNuevo(true);
+              setCategoriaNuevo("Otros");
+              setNombreCategoriaNueva("");
               setConfirmarDuplicadoNuevo(false);
               setAdvertencia("");
             }}
@@ -559,13 +589,25 @@ export default function IngredientesPage() {
                 <label className="block text-xs mb-1 text-gray-600">Categoría</label>
                 <select
                   value={categoriaNuevo}
-                  onChange={(e) => setCategoriaNuevo(e.target.value)}
+                  onChange={(e) => {
+                    setCategoriaNuevo(e.target.value);
+                    if (e.target.value !== CREAR_CATEGORIA) setNombreCategoriaNueva("");
+                  }}
                   className="w-full px-3 py-2 border rounded-lg text-sm"
                 >
-                  {CATEGORIAS_USUARIO.map((categoria) => (
+                  {categoriasDisponibles.map((categoria) => (
                     <option key={categoria} value={categoria}>{categoria}</option>
                   ))}
+                  <option value={CREAR_CATEGORIA}>+ Crear nueva categoría</option>
                 </select>
+                {categoriaNuevo === CREAR_CATEGORIA && (
+                  <input
+                    value={nombreCategoriaNueva}
+                    onChange={(e) => setNombreCategoriaNueva(e.target.value)}
+                    placeholder="Nombre de la nueva categoría"
+                    className="mt-2 w-full px-3 py-2 border rounded-lg text-sm"
+                  />
+                )}
               </div>
               <div>
                 <label className="block text-xs mb-1 text-gray-600">¿Cuánto te cuesta?</label>
@@ -588,6 +630,7 @@ export default function IngredientesPage() {
                 onClick={() => {
                   setMostrarFormularioNuevo(false);
                   setCategoriaNuevo("Otros");
+                  setNombreCategoriaNueva("");
                   setConfirmarDuplicadoNuevo(false);
                   setAdvertencia("");
                 }}
@@ -764,7 +807,7 @@ export default function IngredientesPage() {
               <p className="text-sm text-gray-500">No hay ingredientes con ese nombre.</p>
             ) : (
               <div className="space-y-8">
-                {CATEGORIAS_USUARIO.map((cat) => {
+                {categoriasDisponibles.map((cat) => {
                   const items = ingredientesFiltrados.filter((item) => resolverCategoria(item) === cat);
                   if (items.length === 0) return null;
                   return (
