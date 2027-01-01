@@ -22,7 +22,6 @@ export default function IngredientesPage() {
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [seleccionado, setSeleccionado] = useState<CatalogoItem | null>(null);
 
-  // Formulario
   const [nombre, setNombre] = useState("");
   const [unidad, setUnidad] = useState("kg");
   const [precio, setPrecio] = useState("");
@@ -57,6 +56,9 @@ export default function IngredientesPage() {
   const filtrados = CATALOGO.filter((item) =>
     item.nombre.toLowerCase().includes(busqueda.toLowerCase())
   );
+
+  // Agrupar catálogo por categoría
+  const categorias = Array.from(new Set(CATALOGO.map((i) => i.categoria)));
 
   const seleccionarDelCatalogo = (item: CatalogoItem) => {
     setSeleccionado(item);
@@ -104,7 +106,7 @@ export default function IngredientesPage() {
   };
 
   return (
-    <div className="max-w-4xl">
+    <div className="max-w-5xl">
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Ingredientes</h1>
@@ -125,37 +127,43 @@ export default function IngredientesPage() {
         </button>
       </div>
 
-      {/* Buscador del catálogo */}
-      <div className="mb-8">
-        <label className="block text-sm font-medium mb-2">Buscar en el catálogo</label>
+      {/* Buscador */}
+      <div className="mb-6">
         <input
           type="text"
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
-          placeholder="Escribe el nombre (ej: papa, pollo, queso...)"
+          placeholder="Buscar en el catálogo (ej: papa, pollo, queso...)"
           className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-600 outline-none"
         />
-        {busqueda && (
-          <div className="mt-2 bg-white border border-gray-200 rounded-xl max-h-64 overflow-y-auto">
-            {filtrados.length === 0 ? (
-              <p className="p-4 text-sm text-gray-500">No se encontró. Puedes agregarlo manualmente.</p>
-            ) : (
-              filtrados.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => seleccionarDelCatalogo(item)}
-                  className="w-full text-left px-4 py-3 hover:bg-gray-50 border-b border-gray-100 last:border-0 flex justify-between items-center"
-                >
-                  <div>
-                    <p className="font-medium">{item.nombre}</p>
-                    <p className="text-xs text-gray-500">{item.categoria} · {item.unidad}</p>
-                  </div>
-                  <p className="text-sm font-medium text-green-700">{formatCOP(item.precio_referencia)}</p>
-                </button>
-              ))
-            )}
-          </div>
-        )}
+      </div>
+
+      {/* Catálogo por categorías */}
+      <div className="mb-10">
+        <h2 className="text-lg font-semibold mb-4">Catálogo de referencia</h2>
+        {categorias.map((cat) => {
+          const items = CATALOGO.filter(
+            (i) => i.categoria === cat && i.nombre.toLowerCase().includes(busqueda.toLowerCase())
+          );
+          if (items.length === 0) return null;
+          return (
+            <div key={cat} className="mb-6">
+              <h3 className="text-sm font-medium text-green-800 uppercase tracking-wide mb-2">{cat}</h3>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {items.map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => seleccionarDelCatalogo(item)}
+                    className="text-left p-3 border border-gray-200 rounded-xl hover:border-green-600 hover:bg-green-50 transition"
+                  >
+                    <p className="font-medium text-sm">{item.nombre}</p>
+                    <p className="text-xs text-gray-500">{formatCOP(item.precio_referencia)} / {item.unidad}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Formulario */}
@@ -194,35 +202,38 @@ export default function IngredientesPage() {
         </form>
       )}
 
-      {/* Lista de ingredientes del usuario */}
-      {loading ? (
-        <p>Cargando...</p>
-      ) : ingredients.length === 0 ? (
-        <p className="text-gray-500">Aún no tienes ingredientes. Busca en el catálogo arriba.</p>
-      ) : (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <table className="w-full text-left">
-            <thead className="bg-gray-50 border-b">
-              <tr>
-                <th className="px-6 py-3 text-sm font-medium text-gray-600">Producto</th>
-                <th className="px-6 py-3 text-sm font-medium text-gray-600">Precio compra</th>
-                <th className="px-6 py-3 text-sm font-medium text-gray-600">Presentación</th>
-                <th className="px-6 py-3 text-sm font-medium text-gray-600">Precio unitario</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {ingredients.map((item) => (
-                <tr key={item.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 font-medium">{item.nombre}</td>
-                  <td className="px-6 py-4">{formatCOP(item.precio_compra)}</td>
-                  <td className="px-6 py-4">{item.cantidad_compra} {item.unidad_compra}</td>
-                  <td className="px-6 py-4">{formatCOP(item.precio_por_unidad)} / {item.unidad_compra}</td>
+      {/* Mis ingredientes */}
+      <div>
+        <h2 className="text-lg font-semibold mb-4">Mis ingredientes ({ingredients.length})</h2>
+        {loading ? (
+          <p>Cargando...</p>
+        ) : ingredients.length === 0 ? (
+          <p className="text-gray-500">Aún no tienes ingredientes. Selecciona alguno del catálogo.</p>
+        ) : (
+          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            <table className="w-full text-left">
+              <thead className="bg-gray-50 border-b">
+                <tr>
+                  <th className="px-6 py-3 text-sm font-medium text-gray-600">Producto</th>
+                  <th className="px-6 py-3 text-sm font-medium text-gray-600">Precio compra</th>
+                  <th className="px-6 py-3 text-sm font-medium text-gray-600">Presentación</th>
+                  <th className="px-6 py-3 text-sm font-medium text-gray-600">Precio unitario</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {ingredients.map((item) => (
+                  <tr key={item.id} className="hover:bg-gray-50">
+                    <td className="px-6 py-4 font-medium">{item.nombre}</td>
+                    <td className="px-6 py-4">{formatCOP(item.precio_compra)}</td>
+                    <td className="px-6 py-4">{item.cantidad_compra} {item.unidad_compra}</td>
+                    <td className="px-6 py-4">{formatCOP(item.precio_por_unidad)} / {item.unidad_compra}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
