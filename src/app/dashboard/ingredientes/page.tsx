@@ -28,13 +28,10 @@ export default function IngredientesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
-  const [mostrarFormulario, setMostrarFormulario] = useState(false);
-  const [seleccionado, setSeleccionado] = useState<CatalogoItem | null>(null);
+  const [editando, setEditando] = useState<string | null>(null);
 
-  const [nombre, setNombre] = useState("");
-  const [unidad, setUnidad] = useState("kg");
-  const [precio, setPrecio] = useState("");
-  const [cantidad, setCantidad] = useState("1");
+  const [precioEdit, setPrecioEdit] = useState("");
+  const [cantidadEdit, setCantidadEdit] = useState("1");
 
   useEffect(() => {
     fetchIngredients();
@@ -64,24 +61,20 @@ export default function IngredientesPage() {
 
   const categorias = Array.from(new Set(CATALOGO.map((i) => i.categoria)));
 
-  const seleccionarDelCatalogo = (item: CatalogoItem) => {
-    setSeleccionado(item);
-    setNombre(item.nombre);
-    setUnidad(item.unidad);
-    setPrecio(item.precio_referencia.toString());
-    setCantidad("1");
-    setMostrarFormulario(true);
+  const iniciarEdicion = (item: CatalogoItem) => {
+    setEditando(item.id);
+    setPrecioEdit(item.precio_referencia.toString());
+    setCantidadEdit("1");
   };
 
-  const guardar = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const guardarDesdeCatalogo = async (item: CatalogoItem) => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
-    const precioNum = parseFloat(precio);
-    const cantidadNum = parseFloat(cantidad);
-    if (!nombre || isNaN(precioNum) || isNaN(cantidadNum) || cantidadNum <= 0) {
-      setError("Completa todos los campos correctamente");
+    const precioNum = parseFloat(precioEdit);
+    const cantidadNum = parseFloat(cantidadEdit);
+    if (isNaN(precioNum) || isNaN(cantidadNum) || cantidadNum <= 0) {
+      setError("Precio o cantidad inválidos");
       return;
     }
 
@@ -89,8 +82,8 @@ export default function IngredientesPage() {
 
     const { error: insertError } = await supabase.from("ingredients").insert({
       user_id: user.id,
-      nombre,
-      unidad_compra: unidad,
+      nombre: item.nombre,
+      unidad_compra: item.unidad,
       precio_compra: precioNum,
       cantidad_compra: cantidadNum,
       precio_por_unidad,
@@ -99,11 +92,8 @@ export default function IngredientesPage() {
     if (insertError) {
       setError(insertError.message);
     } else {
-      setMostrarFormulario(false);
-      setSeleccionado(null);
-      setNombre("");
-      setPrecio("");
-      setCantidad("1");
+      setEditando(null);
+      setError(null);
       fetchIngredients();
     }
   };
@@ -132,7 +122,9 @@ export default function IngredientesPage() {
         />
       </div>
 
-      {/* Catálogo por categorías con emoji */}
+      {error && <p className="text-red-600 text-sm mb-4">{error}</p>}
+
+      {/* Catálogo con edición en el mismo lugar */}
       {categorias.map((cat) => {
         const items = CATALOGO.filter(
           (i) => i.categoria === cat && i.nombre.toLowerCase().includes(busqueda.toLowerCase())
@@ -146,56 +138,60 @@ export default function IngredientesPage() {
             </h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {items.map((item) => (
-                <button
+                <div
                   key={item.id}
-                  onClick={() => seleccionarDelCatalogo(item)}
-                  className="text-left p-4 border border-gray-200 rounded-xl hover:border-green-600 hover:bg-green-50 transition"
+                  className="p-4 border border-gray-200 rounded-xl bg-white"
                 >
-                  <p className="font-medium">{item.nombre}</p>
-                  <p className="text-sm text-gray-600 mt-1">{formatCOP(item.precio_referencia)} / {item.unidad}</p>
-                  <p className="text-xs text-green-700">{precioPorUnidadMenor(item.precio_referencia, item.unidad)}</p>
-                </button>
+                  {editando === item.id ? (
+                    <div>
+                      <p className="font-medium mb-2">{item.nombre}</p>
+                      <div className="space-y-2">
+                        <input
+                          type="number"
+                          value={precioEdit}
+                          onChange={(e) => setPrecioEdit(e.target.value)}
+                          className="w-full px-3 py-2 border rounded-lg text-sm"
+                          placeholder="Precio"
+                        />
+                        <input
+                          type="number"
+                          value={cantidadEdit}
+                          onChange={(e) => setCantidadEdit(e.target.value)}
+                          className="w-full px-3 py-2 border rounded-lg text-sm"
+                          placeholder="Cantidad"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => guardarDesdeCatalogo(item)}
+                            className="flex-1 py-2 bg-green-700 text-white text-sm rounded-lg"
+                          >
+                            Guardar
+                          </button>
+                          <button
+                            onClick={() => setEditando(null)}
+                            className="px-3 py-2 border text-sm rounded-lg"
+                          >
+                            X
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => iniciarEdicion(item)}
+                      className="w-full text-left"
+                    >
+                      <p className="font-medium">{item.nombre}</p>
+                      <p className="text-sm text-gray-600 mt-1">{formatCOP(item.precio_referencia)} / {item.unidad}</p>
+                      <p className="text-xs text-green-700">{precioPorUnidadMenor(item.precio_referencia, item.unidad)}</p>
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           </div>
         );
       })}
-
-      {/* Formulario para cambiar precio y agregar */}
-      {mostrarFormulario && (
-        <form onSubmit={guardar} className="bg-white border border-gray-200 rounded-2xl p-6 mt-6 mb-10">
-          <h2 className="font-semibold mb-4">Ajustar precio y agregar</h2>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm mb-1">Nombre</label>
-              <input value={nombre} onChange={(e) => setNombre(e.target.value)} required className="w-full px-4 py-2.5 border rounded-lg" />
-            </div>
-            <div>
-              <label className="block text-sm mb-1">Unidad</label>
-              <select value={unidad} onChange={(e) => setUnidad(e.target.value)} className="w-full px-4 py-2.5 border rounded-lg">
-                <option value="kg">kg</option>
-                <option value="g">g</option>
-                <option value="litro">litro</option>
-                <option value="ml">ml</option>
-                <option value="unidad">unidad</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm mb-1">Precio (puedes cambiarlo)</label>
-              <input type="number" value={precio} onChange={(e) => setPrecio(e.target.value)} required className="w-full px-4 py-2.5 border rounded-lg" />
-            </div>
-            <div>
-              <label className="block text-sm mb-1">Cantidad que compras</label>
-              <input type="number" value={cantidad} onChange={(e) => setCantidad(e.target.value)} required className="w-full px-4 py-2.5 border rounded-lg" />
-            </div>
-          </div>
-          {error && <p className="text-red-600 text-sm mt-3">{error}</p>}
-          <div className="flex gap-3 mt-5">
-            <button type="submit" className="px-5 py-2.5 bg-green-700 text-white rounded-lg">Guardar</button>
-            <button type="button" onClick={() => setMostrarFormulario(false)} className="px-5 py-2.5 border rounded-lg">Cancelar</button>
-          </div>
-        </form>
-      )}
     </div>
   );
 }
