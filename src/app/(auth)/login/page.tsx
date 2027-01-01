@@ -1,28 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { LogoLockup } from "@/components/LogoMark";
 
 const PASOS = [
-  { n: "01", titulo: "Compras reales", texto: "Registra la factura del proveedor. El costo real, no el que crees.", rot: "lg:rotate-1", nota: "¡Ojo con el proveedor!" },
-  { n: "02", titulo: "Pérdidas controladas", texto: "El 30% de tu cocina se va a la basura. Cóbralo en el plato.", rot: "lg:-rotate-1", nota: "Revisar merma" },
-  { n: "03", titulo: "El secreto de la casa", texto: "Controla el costo de tus salsas y bases, no solo del plato final.", rot: "lg:rotate-1", nota: "Receta de la abuela" },
-  { n: "04", titulo: "Margen inteligente", texto: "Define tu Food Cost ideal y deja que el sistema calcule el precio.", rot: "lg:-rotate-1", nota: "Margen 30%" },
+  { n: "01", titulo: "Compras reales", texto: "Registra la factura del proveedor y parte del costo real." },
+  { n: "02", titulo: "Pérdidas controladas", texto: "Incluye la merma para que el plato cubra lo que se pierde." },
+  { n: "03", titulo: "Salsas y bases", texto: "Costea las preparaciones, no solo el plato final." },
+  { n: "04", titulo: "Margen claro", texto: "Define el food cost y obtén un precio de venta coherente." },
 ];
-
-function Cinta() {
-  return (
-    <div 
-      className="absolute -top-3 left-1/2 -translate-x-1/2 w-16 h-6 bg-[#FDFBF7]/80 backdrop-blur-sm border border-[#E5DEC9] shadow-sm opacity-90 z-10" 
-      style={{ 
-        clipPath: "polygon(2% 0, 98% 5%, 100% 100%, 0 95%)",
-        transform: "rotate(-2deg)"
-      }} 
-    />
-  );
-}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -69,139 +58,123 @@ export default function LoginPage() {
       const texto = error.message.toLowerCase();
       if (texto.includes("rate") || texto.includes("limit")) setError("Espera un momento antes de pedir otro correo.");
       else if (texto.includes("invalid") || texto.includes("email")) setError("Revisa que el correo esté bien escrito.");
-      else setError(error.message);
+      else setError("No pudimos enviar el enlace. Inténtalo de nuevo.");
       return;
     }
     setMensaje("Revisa tu correo para restablecer la contraseña");
   };
 
   return (
-    <div 
-      className="min-h-screen w-full flex flex-col px-4 py-10 sm:p-8 lg:p-12 font-sans overflow-x-hidden lg:overflow-hidden" 
-      style={{ 
-        backgroundColor: "#F6F4F1", // Crema muy limpio
-        backgroundImage: "radial-gradient(circle, #E8E4DF 1px, transparent 1px)", 
-        backgroundSize: "24px 24px" 
+    <div
+      className="min-h-screen w-full font-sans text-[#1C1B19]"
+      style={{
+        backgroundColor: "#F6F4F1",
+        backgroundImage: "radial-gradient(circle, #E8E4DF 1px, transparent 1px)",
+        backgroundSize: "24px 24px",
       }}
     >
-      <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Playfair+Display:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-      
-      <style>{`
-        @keyframes dropIn {
-          from { opacity: 0; transform: translateY(-15px) scale(0.99); }
-          to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        .drop-in { animation: dropIn .6s cubic-bezier(.2,.8,.2,1) both; }
-        .paper-texture {
-          background-color: #FFFFFF;
-        }
-      `}</style>
-
-      {/* HEADER */}
-      <div className="mt-2 mb-10 lg:mt-0 lg:mb-12 text-center flex flex-col items-center drop-in" style={{ animationDelay: "0.1s" }}>
-        <div className="flex items-center gap-2 mb-6">
-          <LogoLockup markClassName="h-7 w-auto" wordClassName="text-base" />
+      <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 py-8 sm:px-8 sm:py-10">
+        <div className="mb-8 flex justify-center sm:mb-10">
+          <Link href="/" className="hover:opacity-80 transition-opacity" aria-label="Ir al inicio">
+            <LogoLockup markClassName="h-8 w-auto" wordClassName="text-lg" />
+          </Link>
         </div>
-        <h1 
-          className="text-2xl sm:text-4xl lg:text-5xl leading-[1.15] max-w-4xl mx-auto" 
-          style={{ fontFamily: "Playfair Display, serif", color: "#1C1B19" }}
-        >
-          El error que quiebra a los restaurantes no es la comida, es no saber cuánto cuesta.
-        </h1>
-        <p className="mt-5 text-sm text-[#6B6560] lg:hidden">Entra para seguir costeando tu carta.</p>
-      </div>
 
-      {/* CONTENEDOR DE TARJETAS */}
-      <div className="flex-1 flex items-start lg:items-center w-full max-w-[1400px] mx-auto">
-        <div className="w-full flex flex-col gap-8 pb-6 lg:grid lg:grid-cols-5 lg:gap-5 lg:pb-0 items-stretch">
-          
-          {PASOS.map((p, i) => (
-            <div key={p.n} className="order-2 w-full lg:order-none lg:min-w-0 drop-in flex" style={{ animationDelay: `${i * 0.1}s` }}>
-              <div 
-                className={`relative w-full min-h-[340px] p-6 sm:p-7 lg:p-6 paper-texture rounded-sm flex flex-col border border-[#EBE8E0] shadow-[0_4px_20px_rgba(0,0,0,0.04)] hover:-translate-y-1.5 hover:shadow-[0_12px_30px_rgba(0,0,0,0.08)] transition-all duration-300 ease-out ${p.rot}`}
-              >
-                <Cinta />
-                
-                {/* La ÚNICA mancha de café, ubicada en el paso 02 */}
-                {i === 1 && (
-                  <div 
-                    className="absolute w-24 h-24 rounded-full pointer-events-none opacity-[0.08] mix-blend-multiply -bottom-4 -right-4"
-                    style={{ background: "radial-gradient(circle, transparent 45%, #4A2F1D 50%, transparent 55%)" }}
-                  />
-                )}
+        <div className="grid flex-1 items-start gap-8 lg:grid-cols-[1fr_420px] lg:items-center lg:gap-12">
+          <div className="order-2 lg:order-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C45C26]">
+              Costeo para restaurantes
+            </p>
+            <h1
+              className="mt-3 max-w-xl text-3xl leading-tight sm:text-4xl"
+              style={{ fontFamily: "Playfair Display, serif" }}
+            >
+              Entra y sigue costeando tu carta
+            </h1>
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-[#6B6560] sm:text-base">
+              Compras, mermas, recetas y food cost en un solo lugar.
+            </p>
 
-                <span className="absolute top-4 right-4 text-lg text-[#C45C26] opacity-80 -rotate-3" style={{ fontFamily: "Caveat, cursive" }}>
-                  {p.nota}
-                </span>
-
-                <p className="text-lg font-bold text-[#1C1B19] mt-6 pr-12">{p.titulo}</p>
-                <p className="mt-2 text-sm text-[#6B6560] leading-relaxed">{p.texto}</p>
-                
-                <div className="mt-auto pt-6 flex justify-between items-end relative z-0">
-                  <p 
-                    className="text-5xl lg:text-[4.5rem] leading-none font-light text-[#1C1B19] opacity-[0.06] select-none -ml-2" 
-                    style={{ fontFamily: "Playfair Display, serif" }}
-                  >
-                    {p.n}
-                  </p>
-                  {/* Esquina doblada sutil */}
-                  <div className="absolute bottom-0 right-0 w-7 h-7 bg-gradient-to-tl from-[#F0EDE4] to-transparent shadow-[-2px_-2px_4px_rgba(0,0,0,0.03)] rounded-tl-lg border-t border-l border-white" />
-                </div>
-              </div>
+            <div className="mt-8 grid gap-3 sm:grid-cols-2">
+              {PASOS.map((paso) => (
+                <article
+                  key={paso.n}
+                  className="rounded-xl border border-[#E8E4DF] bg-white/80 px-4 py-4"
+                >
+                  <p className="text-[11px] font-semibold tracking-[0.16em] text-[#C45C26]">{paso.n}</p>
+                  <h2 className="mt-1 text-sm font-semibold text-[#1C1B19]">{paso.titulo}</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-[#6B6560]">{paso.texto}</p>
+                </article>
+              ))}
             </div>
-          ))}
+          </div>
 
-          {/* LOGIN CARD */}
-          <div className="order-1 w-full lg:order-none lg:min-w-0 drop-in flex my-4 lg:my-0" style={{ animationDelay: "0.5s" }}>
-            <div className="relative w-full min-h-[340px] bg-white border-2 border-[#C45C26] rounded-2xl p-6 py-8 lg:p-6 lg:pt-9 flex flex-col shadow-[0_16px_40px_rgba(196,92,38,0.16)]">
+          <div className="order-1 lg:order-2">
+            <div className="rounded-2xl border border-[#E8E4DF] bg-white p-6 shadow-[0_18px_50px_rgba(28,27,25,0.08)] sm:p-8">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C45C26]">
-                {recuperando ? "Recuperar acceso" : "Acceso"}
+                {recuperando ? "Recuperar acceso" : "Iniciar sesión"}
               </p>
-              
-              <h2 className="text-2xl font-semibold text-[#1C1B19] mt-2">{recuperando ? "Recuperar contraseña" : "Entrar a tu cocina"}</h2>
-              <p className="mt-1 text-sm text-[#6B6560]">{recuperando ? "Te enviamos un enlace a tu correo." : "Ingresa y sigue costeando tu carta."}</p>
-              
-              {error && <p role="alert" className="mt-3 rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-              {mensaje && <p role="status" className="mt-3 rounded-xl border border-[#E8E4DF] bg-[#F6F4F1] px-3 py-2 text-sm text-[#C45C26]">{mensaje}</p>}
-              
-              <form onSubmit={recuperando ? recuperar : entrar} className="mt-5 flex-1 flex flex-col">
-                <div className="space-y-4 flex-1">
+              <h2 className="mt-2 text-2xl font-semibold text-[#1C1B19]">
+                {recuperando ? "Recuperar contraseña" : "Entrar a tu cuenta"}
+              </h2>
+              <p className="mt-1 text-sm text-[#6B6560]">
+                {recuperando ? "Te enviamos un enlace a tu correo." : "Usa el correo con el que creaste tu cuenta."}
+              </p>
+
+              {error && (
+                <p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {error}
+                </p>
+              )}
+              {mensaje && (
+                <p role="status" className="mt-4 rounded-xl border border-[#E8E4DF] bg-[#F6F4F1] px-3 py-2 text-sm text-[#C45C26]">
+                  {mensaje}
+                </p>
+              )}
+
+              <form onSubmit={recuperando ? recuperar : entrar} className="mt-6">
+                <div className="space-y-4">
                   <div>
-                    <label htmlFor="login-email" className="block text-xs font-semibold text-[#1C1B19] mb-1.5">Correo electrónico</label>
-                    <input 
+                    <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-[#1C1B19]">
+                      Correo electrónico
+                    </label>
+                    <input
                       id="login-email"
-                      required 
-                      type="email" 
-                      value={email} 
-                      onChange={(e) => setEmail(e.target.value)} 
+                      required
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
                       autoComplete="email"
-                      className="w-full px-4 py-3 bg-[#FAFAFA] border border-[#E8E4DF] rounded-xl text-sm text-[#1C1B19] placeholder-[#A09A8D] focus:bg-white focus:ring-2 focus:ring-[#C45C26]/20 focus:border-[#C45C26] focus:outline-none transition-colors" 
+                      className="w-full rounded-xl border border-[#E8E4DF] bg-[#FAFAFA] px-4 py-3 text-sm text-[#1C1B19] placeholder-[#A09A8D] transition-colors focus:border-[#C45C26] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C45C26]/20"
                       placeholder="chef@restaurante.com"
                     />
                   </div>
                   {!recuperando && (
                     <div>
-                      <label htmlFor="login-password" className="block text-xs font-semibold text-[#1C1B19] mb-1.5">Contraseña</label>
-                      <input 
+                      <label htmlFor="login-password" className="mb-1.5 block text-xs font-semibold text-[#1C1B19]">
+                        Contraseña
+                      </label>
+                      <input
                         id="login-password"
-                        required 
-                        type="password" 
-                        value={password} 
-                        onChange={(e) => setPassword(e.target.value)} 
+                        required
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
                         autoComplete="current-password"
-                        className="w-full px-4 py-3 bg-[#FAFAFA] border border-[#E8E4DF] rounded-xl text-sm text-[#1C1B19] placeholder-[#A09A8D] focus:bg-white focus:ring-2 focus:ring-[#C45C26]/20 focus:border-[#C45C26] focus:outline-none transition-colors" 
+                        className="w-full rounded-xl border border-[#E8E4DF] bg-[#FAFAFA] px-4 py-3 text-sm text-[#1C1B19] placeholder-[#A09A8D] transition-colors focus:border-[#C45C26] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C45C26]/20"
                         placeholder="Tu contraseña"
                       />
                     </div>
                   )}
                 </div>
-                
-                <button 
-                  disabled={loading} 
-                  className="mt-6 w-full py-3.5 rounded-xl text-white text-sm font-semibold transition-all bg-[#C45C26] hover:bg-[#A34B1E] shadow-[0_8px_20px_rgba(196,92,38,0.22)] disabled:opacity-70 disabled:cursor-not-allowed"
+
+                <button
+                  disabled={loading}
+                  className="mt-6 w-full rounded-xl bg-[#C45C26] py-4 text-base font-semibold text-white shadow-[0_10px_24px_rgba(196,92,38,0.28)] transition-all hover:bg-[#A34B1E] hover:shadow-[0_12px_28px_rgba(196,92,38,0.34)] disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {loading ? (recuperando ? "Enviando..." : "Entrando...") : (recuperando ? "Enviar enlace" : "Entrar y costear")}
                 </button>
+                <p className="mt-3 text-center text-xs text-[#A39E97]">Tus datos están seguros</p>
 
                 <button
                   type="button"
@@ -210,32 +183,26 @@ export default function LoginPage() {
                     setError("");
                     setMensaje("");
                   }}
-                  className="mt-3 text-xs text-[#C45C26] hover:underline font-medium"
+                  className="mt-4 w-full text-center text-sm font-medium text-[#C45C26] hover:underline"
                 >
                   {recuperando ? "Volver a entrar" : "¿Olvidaste tu contraseña?"}
                 </button>
-                
-                <button 
-                  type="button" 
-                  onClick={() => router.push("/register")} 
-                  className="mt-3 text-xs text-[#6B6560] hover:text-[#1C1B19] font-medium transition-colors"
-                >
-                  Crear cuenta nueva
-                </button>
+
+                <p className="mt-4 text-center text-sm text-[#6B6560]">
+                  ¿No tienes cuenta?{" "}
+                  <button
+                    type="button"
+                    onClick={() => router.push("/register")}
+                    className="font-medium text-[#C45C26] hover:underline"
+                  >
+                    Crear cuenta
+                  </button>
+                </p>
               </form>
             </div>
           </div>
-
         </div>
       </div>
-
-      {/* FOOTER */}
-      <div className="mt-8 mb-6 lg:mt-8 lg:mb-0 text-center drop-in" style={{ animationDelay: "0.6s" }}>
-        <p className="text-xs text-[#6B6560] font-medium">
-          Deja de usar Excel. MiCocinaPro conecta tus compras con tu carta en 4 pasos.
-        </p>
-      </div>
-
     </div>
   );
 }
