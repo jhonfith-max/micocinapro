@@ -43,6 +43,7 @@ export default function IngredientesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState("");
+  const [advertencia, setAdvertencia] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [editando, setEditando] = useState<string | null>(null);
   const [mostrarFormularioNuevo, setMostrarFormularioNuevo] = useState(false);
@@ -50,9 +51,12 @@ export default function IngredientesPage() {
   const [pestana, setPestana] = useState<Pestana>("catalogo");
   const [contenidoVisible, setContenidoVisible] = useState(true);
   const [indicador, setIndicador] = useState({ left: 0, width: 0 });
+  const [confirmarDuplicadoCatalogo, setConfirmarDuplicadoCatalogo] = useState(false);
+  const [confirmarDuplicadoNuevo, setConfirmarDuplicadoNuevo] = useState(false);
 
   const catalogoTabRef = useRef<HTMLButtonElement>(null);
   const misTabRef = useRef<HTMLButtonElement>(null);
+  const buscadorRef = useRef<HTMLInputElement>(null);
   const primeraPestana = useRef(true);
 
   const [precioEdit, setPrecioEdit] = useState("");
@@ -66,6 +70,7 @@ export default function IngredientesPage() {
 
   const [precioGuardado, setPrecioGuardado] = useState("");
   const [cantidadGuardado, setCantidadGuardado] = useState("1");
+  const [unidadGuardado, setUnidadGuardado] = useState("kg");
 
   useEffect(() => {
     fetchIngredients();
@@ -73,9 +78,15 @@ export default function IngredientesPage() {
 
   useEffect(() => {
     if (!exito) return;
-    const timer = window.setTimeout(() => setExito(""), 2500);
+    const timer = window.setTimeout(() => setExito(""), 3000);
     return () => window.clearTimeout(timer);
   }, [exito]);
+
+  useEffect(() => {
+    if (!advertencia) return;
+    const timer = window.setTimeout(() => setAdvertencia(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [advertencia]);
 
   useEffect(() => {
     if (primeraPestana.current) {
@@ -126,8 +137,14 @@ export default function IngredientesPage() {
 
   const categorias = Array.from(new Set(CATALOGO.map((i) => i.categoria)));
 
+  const normalizarNombre = (nombre: string) => nombre.trim().toLowerCase();
+
+  const yaLoTiene = (nombre: string) =>
+    ingredients.some((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre));
+
   const mostrarExito = () => {
-    setExito("Producto agregado");
+    setAdvertencia("");
+    setExito("Producto agregado correctamente");
   };
 
   const cambiarPestana = (nueva: Pestana) => {
@@ -140,6 +157,8 @@ export default function IngredientesPage() {
     setPrecioEdit(item.precio_referencia.toString());
     setCantidadEdit("1");
     setUnidadEdit(item.unidad);
+    setConfirmarDuplicadoCatalogo(false);
+    setAdvertencia("");
   };
 
   const guardarDesdeCatalogo = async (item: CatalogoItem) => {
@@ -150,6 +169,12 @@ export default function IngredientesPage() {
     const cantidadNum = parseFloat(cantidadEdit);
     if (isNaN(precioNum) || isNaN(cantidadNum) || cantidadNum <= 0) {
       setError("Precio o cantidad inválidos");
+      return;
+    }
+
+    if (yaLoTiene(item.nombre) && !confirmarDuplicadoCatalogo) {
+      setConfirmarDuplicadoCatalogo(true);
+      setAdvertencia(`Ya tienes "${item.nombre}". Si lo guardas de nuevo, se agregará otra vez.`);
       return;
     }
 
@@ -168,6 +193,7 @@ export default function IngredientesPage() {
       setError(insertError.message);
     } else {
       setEditando(null);
+      setConfirmarDuplicadoCatalogo(false);
       setError(null);
       mostrarExito();
       fetchIngredients();
@@ -186,11 +212,17 @@ export default function IngredientesPage() {
       return;
     }
 
+    if (yaLoTiene(nombreNuevo) && !confirmarDuplicadoNuevo) {
+      setConfirmarDuplicadoNuevo(true);
+      setAdvertencia(`Ya tienes "${nombreNuevo.trim()}". Si lo guardas de nuevo, se agregará otra vez.`);
+      return;
+    }
+
     const precio_por_unidad = precioNum / cantidadNum;
 
     const { error: insertError } = await supabase.from("ingredients").insert({
       user_id: user.id,
-      nombre: nombreNuevo,
+      nombre: nombreNuevo.trim(),
       unidad_compra: unidadNuevo,
       precio_compra: precioNum,
       cantidad_compra: cantidadNum,
@@ -204,9 +236,11 @@ export default function IngredientesPage() {
       setNombreNuevo("");
       setPrecioNuevo("");
       setCantidadNuevo("1");
+      setConfirmarDuplicadoNuevo(false);
       setError(null);
       mostrarExito();
       fetchIngredients();
+      window.setTimeout(() => buscadorRef.current?.focus(), 0);
     }
   };
 
@@ -214,6 +248,7 @@ export default function IngredientesPage() {
     setEditandoGuardado(item.id);
     setPrecioGuardado(String(item.precio_compra ?? ""));
     setCantidadGuardado(String(item.cantidad_compra ?? 1));
+    setUnidadGuardado(item.unidad_compra || "kg");
   };
 
   const guardarEdicionGuardado = async (item: Ingredient) => {
@@ -232,6 +267,7 @@ export default function IngredientesPage() {
       .update({
         precio_compra: precioNum,
         cantidad_compra: cantidadNum,
+        unidad_compra: unidadGuardado,
         precio_por_unidad: precioNum / cantidadNum,
       })
       .eq("id", item.id)
@@ -271,7 +307,10 @@ export default function IngredientesPage() {
     if (u === "kg") return formatCOP(precio / 1000) + "/g";
     if (u === "litro") return formatCOP(precio / 1000) + "/ml";
     if (u === "libra") return formatCOP(precio / 453.6) + "/g";
-    return formatCOP(precio) + "/" + unidad;
+    if (u === "g") return formatCOP(precio) + "/g";
+    if (u === "ml") return formatCOP(precio) + "/ml";
+    if (u === "docena") return formatCOP(precio / 12) + "/unidad";
+    return formatCOP(precio) + "/unidad";
   };
 
   const precioGuardadoPorUnidadMenor = (item: Ingredient) => {
@@ -280,41 +319,123 @@ export default function IngredientesPage() {
     return precioPorUnidadMenor(precioUnidad, item.unidad_compra);
   };
 
+  const ingredientesFiltrados = ingredients.filter((item) =>
+    item.nombre.toLowerCase().includes(busqueda.toLowerCase())
+  );
+
   const clasePestana = (activa: boolean) =>
-    `relative z-10 px-1 pb-3 text-sm font-medium transition-colors duration-200 ${
+    `relative z-10 shrink-0 px-1 pb-3 text-sm font-medium transition-colors duration-200 ${
       activa
         ? "text-[#C45C26] hover:text-[#A34B1E]"
         : "text-gray-500 hover:text-gray-700"
     }`;
 
+  const camposEdicionGuardado = (item: Ingredient) => (
+    <div className="space-y-2">
+      <div>
+        <label className="block text-xs text-gray-600 mb-1">¿Cuánto te cuesta?</label>
+        <input
+          type="number"
+          value={precioGuardado}
+          onChange={(e) => setPrecioGuardado(e.target.value)}
+          className="w-full px-3 py-2 border rounded-lg text-sm"
+        />
+      </div>
+      <div>
+        <label className="block text-xs text-gray-600 mb-1">¿Cuánto compras?</label>
+        <input
+          type="number"
+          value={cantidadGuardado}
+          onChange={(e) => setCantidadGuardado(e.target.value)}
+          className="w-full px-3 py-2 border rounded-lg text-sm"
+        />
+      </div>
+      <div>
+        <label className="block text-xs text-gray-600 mb-1">Unidad</label>
+        <select
+          value={unidadGuardado}
+          onChange={(e) => setUnidadGuardado(e.target.value)}
+          className="w-full px-3 py-2 border rounded-lg text-sm"
+        >
+          {UNIDADES.map((u) => (
+            <option key={u} value={u}>{u}</option>
+          ))}
+        </select>
+      </div>
+      <p className="text-xs text-gray-500">
+        Precio unitario: {precioGuardadoPorUnidadMenor({
+          ...item,
+          precio_compra: parseFloat(precioGuardado) || 0,
+          cantidad_compra: parseFloat(cantidadGuardado) || 1,
+          unidad_compra: unidadGuardado,
+        })}
+      </p>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button
+          onClick={() => guardarEdicionGuardado(item)}
+          className={`px-3 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}
+        >
+          Guardar
+        </button>
+        <button
+          onClick={() => setEditandoGuardado(null)}
+          className="px-3 py-2 border text-sm rounded-lg"
+        >
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-5xl overflow-x-hidden">
+      {exito && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-semibold text-emerald-800 shadow-lg"
+        >
+          {exito}
+        </div>
+      )}
+
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Ingredientes</h1>
         <p className="text-gray-500 text-sm mt-1">Haz clic en un producto para cambiar el precio y agregarlo</p>
       </div>
 
-      {exito && (
-        <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-          {exito}
+      {advertencia && (
+        <p role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+          {advertencia}
         </p>
       )}
 
       <div className="mb-6">
         {!mostrarFormularioNuevo ? (
           <button
-            onClick={() => setMostrarFormularioNuevo(true)}
+            onClick={() => {
+              setMostrarFormularioNuevo(true);
+              setConfirmarDuplicadoNuevo(false);
+              setAdvertencia("");
+            }}
             className="text-sm font-medium text-[#C45C26] hover:text-[#A34B1E]"
           >
             + Agregar un producto que no está en el catálogo
           </button>
         ) : (
-          <form onSubmit={guardarNuevo} className="bg-white border border-gray-200 rounded-2xl p-5">
+          <form onSubmit={guardarNuevo} className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5">
             <h3 className="font-semibold mb-3">Agregar producto nuevo</h3>
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs mb-1 text-gray-600">Nombre del producto</label>
-                <input value={nombreNuevo} onChange={(e) => setNombreNuevo(e.target.value)} required className="w-full px-3 py-2 border rounded-lg text-sm" />
+                <input
+                  value={nombreNuevo}
+                  onChange={(e) => {
+                    setNombreNuevo(e.target.value);
+                    setConfirmarDuplicadoNuevo(false);
+                  }}
+                  required
+                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                />
               </div>
               <div>
                 <label className="block text-xs mb-1 text-gray-600">Unidad</label>
@@ -333,9 +454,24 @@ export default function IngredientesPage() {
                 <input type="number" value={cantidadNuevo} onChange={(e) => setCantidadNuevo(e.target.value)} required className="w-full px-3 py-2 border rounded-lg text-sm" />
               </div>
             </div>
-            <div className="flex gap-2 mt-4">
-              <button type="submit" className={`px-4 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}>Guardar</button>
-              <button type="button" onClick={() => setMostrarFormularioNuevo(false)} className="px-4 py-2 border text-sm rounded-lg">Cancelar</button>
+            {yaLoTiene(nombreNuevo) && (
+              <p className="mt-3 text-xs font-medium text-amber-700">Ya lo tienes</p>
+            )}
+            <div className="flex flex-wrap gap-2 mt-4">
+              <button type="submit" className={`px-4 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}>
+                {confirmarDuplicadoNuevo ? "Agregar de todos modos" : "Guardar"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMostrarFormularioNuevo(false);
+                  setConfirmarDuplicadoNuevo(false);
+                  setAdvertencia("");
+                }}
+                className="px-4 py-2 border text-sm rounded-lg"
+              >
+                Cancelar
+              </button>
             </div>
           </form>
         )}
@@ -343,16 +479,17 @@ export default function IngredientesPage() {
 
       <div className="mb-6">
         <input
+          ref={buscadorRef}
           type="text"
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
-          placeholder="Buscar producto..."
+          placeholder={pestana === "mis" ? "Buscar en mis ingredientes..." : "Buscar producto..."}
           className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#C45C26]/30 outline-none"
         />
       </div>
 
-      <div className="mb-6 border-b border-gray-200">
-        <div className="relative flex gap-6" role="tablist" aria-label="Vistas de ingredientes">
+      <div className="mb-6 border-b border-gray-200 overflow-x-auto">
+        <div className="relative flex min-w-max gap-4 sm:gap-6" role="tablist" aria-label="Vistas de ingredientes">
           <button
             ref={catalogoTabRef}
             type="button"
@@ -401,68 +538,94 @@ export default function IngredientesPage() {
                     <span>{EMOJIS[cat] || "📦"}</span>
                     {cat}
                   </h2>
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {items.map((item) => (
-                      <div key={item.id} className="p-4 border border-gray-200 rounded-xl bg-white">
-                        {editando === item.id ? (
-                          <div>
-                            <p className="font-medium mb-3">{item.nombre}</p>
-                            <div className="space-y-2">
-                              <div>
-                                <label className="block text-xs text-gray-600 mb-1">¿Cuánto te cuesta?</label>
-                                <input
-                                  type="number"
-                                  value={precioEdit}
-                                  onChange={(e) => setPrecioEdit(e.target.value)}
-                                  className="w-full px-3 py-2 border rounded-lg text-sm"
-                                />
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {items.map((item) => {
+                      const duplicado = yaLoTiene(item.nombre);
+                      return (
+                        <div key={item.id} className="p-4 border border-gray-200 rounded-xl bg-white">
+                          {editando === item.id ? (
+                            <div>
+                              <div className="mb-3 flex items-start justify-between gap-2">
+                                <p className="font-medium">{item.nombre}</p>
+                                {duplicado && (
+                                  <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                                    Ya lo tienes
+                                  </span>
+                                )}
                               </div>
-                              <div>
-                                <label className="block text-xs text-gray-600 mb-1">¿Cuánto compras?</label>
-                                <input
-                                  type="number"
-                                  value={cantidadEdit}
-                                  onChange={(e) => setCantidadEdit(e.target.value)}
-                                  className="w-full px-3 py-2 border rounded-lg text-sm"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-xs text-gray-600 mb-1">Unidad</label>
-                                <select
-                                  value={unidadEdit}
-                                  onChange={(e) => setUnidadEdit(e.target.value)}
-                                  className="w-full px-3 py-2 border rounded-lg text-sm"
-                                >
-                                  {UNIDADES.map((u) => (
-                                    <option key={u} value={u}>{u}</option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div className="flex gap-2 pt-1">
-                                <button
-                                  onClick={() => guardarDesdeCatalogo(item)}
-                                  className={`flex-1 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}
-                                >
-                                  Guardar
-                                </button>
-                                <button
-                                  onClick={() => setEditando(null)}
-                                  className="px-3 py-2 border text-sm rounded-lg"
-                                >
-                                  X
-                                </button>
+                              <div className="space-y-2">
+                                <div>
+                                  <label className="block text-xs text-gray-600 mb-1">¿Cuánto te cuesta?</label>
+                                  <input
+                                    type="number"
+                                    value={precioEdit}
+                                    onChange={(e) => setPrecioEdit(e.target.value)}
+                                    className="w-full px-3 py-2 border rounded-lg text-sm"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-xs text-gray-600 mb-1">¿Cuánto compras?</label>
+                                  <input
+                                    type="number"
+                                    value={cantidadEdit}
+                                    onChange={(e) => setCantidadEdit(e.target.value)}
+                                    className="w-full px-3 py-2 border rounded-lg text-sm"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-xs text-gray-600 mb-1">Unidad</label>
+                                  <select
+                                    value={unidadEdit}
+                                    onChange={(e) => setUnidadEdit(e.target.value)}
+                                    className="w-full px-3 py-2 border rounded-lg text-sm"
+                                  >
+                                    {UNIDADES.map((u) => (
+                                      <option key={u} value={u}>{u}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                {duplicado && confirmarDuplicadoCatalogo && (
+                                  <p className="text-xs text-amber-700">
+                                    Ya tienes este producto. Pulsa de nuevo para agregarlo otra vez.
+                                  </p>
+                                )}
+                                <div className="flex gap-2 pt-1">
+                                  <button
+                                    onClick={() => guardarDesdeCatalogo(item)}
+                                    className={`flex-1 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}
+                                  >
+                                    {duplicado && confirmarDuplicadoCatalogo ? "Agregar de todos modos" : "Guardar"}
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      setEditando(null);
+                                      setConfirmarDuplicadoCatalogo(false);
+                                      setAdvertencia("");
+                                    }}
+                                    className="px-3 py-2 border text-sm rounded-lg"
+                                  >
+                                    X
+                                  </button>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        ) : (
-                          <button onClick={() => iniciarEdicion(item)} className="w-full text-left">
-                            <p className="font-medium">{item.nombre}</p>
-                            <p className="text-sm text-gray-600 mt-1">{formatCOP(item.precio_referencia)} / {item.unidad}</p>
-                            <p className="text-xs text-[#C45C26]">{precioPorUnidadMenor(item.precio_referencia, item.unidad)}</p>
-                          </button>
-                        )}
-                      </div>
-                    ))}
+                          ) : (
+                            <button onClick={() => iniciarEdicion(item)} className="w-full text-left">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="font-medium">{item.nombre}</p>
+                                {duplicado && (
+                                  <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                                    Ya lo tienes
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-sm text-gray-600 mt-1">{formatCOP(item.precio_referencia)} / {item.unidad}</p>
+                              <p className="text-xs text-[#C45C26]">{precioPorUnidadMenor(item.precio_referencia, item.unidad)}</p>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -473,98 +636,93 @@ export default function IngredientesPage() {
             {loading ? (
               <p className="text-sm text-gray-500">Cargando...</p>
             ) : ingredients.length === 0 ? (
-              <p className="text-sm text-gray-500">Aún no tienes ingredientes guardados. Elige uno del catálogo o agrega el tuyo.</p>
+              <p className="text-sm text-gray-500">Aún no tienes ingredientes. Agrega uno desde el catálogo o crea uno nuevo.</p>
+            ) : ingredientesFiltrados.length === 0 ? (
+              <p className="text-sm text-gray-500">No hay ingredientes con ese nombre.</p>
             ) : (
-              <div className="bg-white border border-gray-200 rounded-2xl overflow-x-auto">
-                <table className="w-full text-left min-w-[640px]">
-                  <thead className="bg-gray-50 border-b">
-                    <tr>
-                      <th className="px-4 py-3 text-sm font-medium text-gray-600">Nombre</th>
-                      <th className="px-4 py-3 text-sm font-medium text-gray-600">Precio de compra</th>
-                      <th className="px-4 py-3 text-sm font-medium text-gray-600">Cantidad</th>
-                      <th className="px-4 py-3 text-sm font-medium text-gray-600">Precio por g/ml</th>
-                      <th className="px-4 py-3 text-sm font-medium text-gray-600">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {ingredients
-                      .filter((item) => item.nombre.toLowerCase().includes(busqueda.toLowerCase()))
-                      .map((item) => (
-                      <tr key={item.id} className="align-top">
-                        <td className="px-4 py-4 font-medium">{item.nombre}</td>
-                        {editandoGuardado === item.id ? (
-                          <>
-                            <td className="px-4 py-3">
-                              <label className="block text-xs text-gray-600 mb-1">¿Cuánto te cuesta?</label>
-                              <input
-                                type="number"
-                                value={precioGuardado}
-                                onChange={(e) => setPrecioGuardado(e.target.value)}
-                                className="w-full px-3 py-2 border rounded-lg text-sm"
-                              />
-                            </td>
-                            <td className="px-4 py-3">
-                              <label className="block text-xs text-gray-600 mb-1">¿Cuánto compras?</label>
-                              <input
-                                type="number"
-                                value={cantidadGuardado}
-                                onChange={(e) => setCantidadGuardado(e.target.value)}
-                                className="w-full px-3 py-2 border rounded-lg text-sm"
-                              />
-                              <p className="text-xs text-gray-500 mt-1">{item.unidad_compra}</p>
-                            </td>
-                            <td className="px-4 py-4 text-sm text-gray-600">
-                              {precioGuardadoPorUnidadMenor({
-                                ...item,
-                                precio_compra: parseFloat(precioGuardado) || 0,
-                                cantidad_compra: parseFloat(cantidadGuardado) || 1,
-                              })}
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex flex-wrap gap-2">
-                                <button
-                                  onClick={() => guardarEdicionGuardado(item)}
-                                  className={`px-3 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}
-                                >
-                                  Guardar
-                                </button>
-                                <button
-                                  onClick={() => setEditandoGuardado(null)}
-                                  className="px-3 py-2 border text-sm rounded-lg"
-                                >
-                                  Cancelar
-                                </button>
-                              </div>
-                            </td>
-                          </>
-                        ) : (
-                          <>
-                            <td className="px-4 py-4">{formatCOP(item.precio_compra)}</td>
-                            <td className="px-4 py-4">{item.cantidad_compra} {item.unidad_compra}</td>
-                            <td className="px-4 py-4">{precioGuardadoPorUnidadMenor(item)}</td>
-                            <td className="px-4 py-4">
-                              <div className="flex flex-wrap gap-3">
-                                <button
-                                  onClick={() => iniciarEdicionGuardado(item)}
-                                  className="text-sm font-medium text-[#C45C26] hover:underline"
-                                >
-                                  Editar
-                                </button>
-                                <button
-                                  onClick={() => eliminarIngrediente(item.id)}
-                                  className="text-sm font-medium text-red-600 hover:underline"
-                                >
-                                  Eliminar
-                                </button>
-                              </div>
-                            </td>
-                          </>
-                        )}
+              <>
+                <div className="space-y-3 md:hidden">
+                  {ingredientesFiltrados.map((item) => (
+                    <div key={item.id} className="rounded-2xl border border-gray-200 bg-white p-4">
+                      {editandoGuardado === item.id ? (
+                        <>
+                          <p className="mb-3 font-medium">{item.nombre}</p>
+                          {camposEdicionGuardado(item)}
+                        </>
+                      ) : (
+                        <>
+                          <p className="font-medium">{item.nombre}</p>
+                          <p className="mt-1 text-sm text-gray-600">{formatCOP(item.precio_compra)}</p>
+                          <p className="text-sm text-gray-600">{item.cantidad_compra} {item.unidad_compra}</p>
+                          <p className="mt-1 text-xs text-[#C45C26]">Precio unitario: {precioGuardadoPorUnidadMenor(item)}</p>
+                          <div className="mt-3 flex flex-wrap gap-3">
+                            <button
+                              onClick={() => iniciarEdicionGuardado(item)}
+                              className="text-sm font-medium text-[#C45C26] hover:underline"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              onClick={() => eliminarIngrediente(item.id)}
+                              className="text-sm font-medium text-red-600 hover:underline"
+                            >
+                              Eliminar
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden overflow-x-auto rounded-2xl border border-gray-200 bg-white md:block">
+                  <table className="w-full min-w-[720px] text-left">
+                    <thead className="bg-gray-50 border-b">
+                      <tr>
+                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Nombre</th>
+                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Precio de compra</th>
+                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Cantidad</th>
+                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Precio unitario</th>
+                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Acciones</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {ingredientesFiltrados.map((item) => (
+                        <tr key={item.id} className="align-top">
+                          <td className="px-4 py-4 font-medium">{item.nombre}</td>
+                          {editandoGuardado === item.id ? (
+                            <td className="px-4 py-3" colSpan={4}>
+                              {camposEdicionGuardado(item)}
+                            </td>
+                          ) : (
+                            <>
+                              <td className="px-4 py-4">{formatCOP(item.precio_compra)}</td>
+                              <td className="px-4 py-4">{item.cantidad_compra} {item.unidad_compra}</td>
+                              <td className="px-4 py-4">{precioGuardadoPorUnidadMenor(item)}</td>
+                              <td className="px-4 py-4">
+                                <div className="flex flex-wrap gap-3">
+                                  <button
+                                    onClick={() => iniciarEdicionGuardado(item)}
+                                    className="text-sm font-medium text-[#C45C26] hover:underline"
+                                  >
+                                    Editar
+                                  </button>
+                                  <button
+                                    onClick={() => eliminarIngrediente(item.id)}
+                                    className="text-sm font-medium text-red-600 hover:underline"
+                                  >
+                                    Eliminar
+                                  </button>
+                                </div>
+                              </td>
+                            </>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
