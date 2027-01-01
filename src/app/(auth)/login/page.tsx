@@ -134,7 +134,7 @@ export default function LoginPage() {
 
         <div className="grid flex-1 items-start gap-8 lg:grid-cols-[1fr_420px] lg:items-center lg:gap-12">
           <div className="order-2 lg:order-1">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C45C26]">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#B45322]">
               Costeo para restaurantes
             </p>
             <h1
@@ -144,7 +144,7 @@ export default function LoginPage() {
               Entra y sigue costeando tu carta
             </h1>
             <p
-              className="mt-3 max-w-lg text-lg leading-snug text-[#C45C26] sm:text-xl"
+              className="mt-3 max-w-lg text-lg leading-snug text-[#B45322] sm:text-xl"
               style={{ fontFamily: "Playfair Display, serif" }}
             >
               Aquí cada gramo cuenta.
@@ -161,12 +161,12 @@ export default function LoginPage() {
                 >
                   <div className="flex items-center justify-between gap-3">
                     <p
-                      className="text-2xl leading-none text-[#C45C26]"
+                      className="text-2xl leading-none text-[#B45322]"
                       style={{ fontFamily: "Playfair Display, serif" }}
                     >
                       {paso.n}
                     </p>
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F6F4F1] text-[#C45C26]">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F6F4F1] text-[#B45322]">
                       <IconoPaso tipo={paso.icono} />
                     </span>
                   </div>
@@ -178,9 +178,9 @@ export default function LoginPage() {
           </div>
 
           <div className="order-1 lg:order-2">
-            <div className="relative overflow-hidden rounded-2xl border border-[#E4D5C8] bg-[#FFFCF9] p-6 shadow-[0_18px_50px_rgba(196,92,38,0.08)] sm:p-8">
-              <div className="absolute inset-x-0 top-0 h-1 bg-[#C45C26]/80" />
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C45C26]">
+            <div className="relative overflow-hidden rounded-2xl border border-[#E4D5C8] bg-[#FFFCF9] p-6 shadow-[0_18px_50px_rgba(180,83,34,0.08)] sm:p-8">
+              <div className="absolute inset-x-0 top-0 h-1 bg-[#B45322]/80" />
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#B45322]">
                 {recuperando ? "Recuperar acceso" : "Iniciar sesión"}
               </p>
               <h2 className="mt-2 text-2xl font-semibold text-[#1C1B19]">
@@ -196,7 +196,7 @@ export default function LoginPage() {
                 </p>
               )}
               {mensaje && (
-                <p role="status" className="mt-4 rounded-xl border border-[#E8E4DF] bg-[#F6F4F1] px-3 py-2 text-sm text-[#C45C26]">
+                <p role="status" className="mt-4 rounded-xl border border-[#E8E4DF] bg-[#F6F4F1] px-3 py-2 text-sm text-[#B45322]">
                   {mensaje}
                 </p>
               )}
@@ -214,7 +214,7 @@ export default function LoginPage() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       autoComplete="email"
-                      className="w-full rounded-xl border border-[#E4D5C8] bg-white px-4 py-3 text-sm text-[#1C1B19] placeholder-[#A09A8D] transition-colors focus:border-[#C45C26] focus:outline-none focus:ring-2 focus:ring-[#C45C26]/20"
+                      className="w-full rounded-xl border border-[#E4D5C8] bg-white px-4 py-3 text-sm text-[#1C1B19] placeholder-[#8A7F76] transition-colors focus:border-[#B45322] focus:outline-none focus:ring-2 focus:ring-[#B45322]/20"
                       placeholder="chef@restaurante.com"
                     />
                   </div>
@@ -230,7 +230,7 @@ export default function LoginPage() {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         autoComplete="current-password"
-                        className="w-full rounded-xl border border-[#E4D5C8] bg-white px-4 py-3 text-sm text-[#1C1B19] placeholder-[#A09A8D] transition-colors focus:border-[#C45C26] focus:outline-none focus:ring-2 focus:ring-[#C45C26]/20"
+                        className="w-full rounded-xl border border-[#E4D5C8] bg-white px-4 py-3 text-sm text-[#1C1B19] placeholder-[#8A7F76] transition-colors focus:border-[#B45322] focus:outline-none focus:ring-2 focus:ring-[#B45322]/20"
                         placeholder="Tu contraseña"
                       />
                     </div>
@@ -239,7 +239,7 @@ export default function LoginPage() {
 
                 <button
                   disabled={loading}
-                  className="mt-6 w-full rounded-xl bg-[#C45C26] py-4 text-base font-semibold text-white shadow-[0_10px_24px_rgba(196,92,38,0.28)] transition-all hover:bg-[#A34B1E] hover:shadow-[0_12px_28px_rgba(196,92,38,0.34)] disabled:cursor-not-allowed disabled:opacity-70"
+                  className="mt-6 w-full rounded-xl bg-[#B45322] py-4 text-base font-semibold text-white shadow-[0_10px_24px_rgba(180,83,34,0.28)] transition-all hover:bg-[#9A4520] hover:shadow-[0_12px_28px_rgba(180,83,34,0.34)] disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {loading ? (recuperando ? "Enviando..." : "Entrando...") : (recuperando ? "Enviar enlace" : "Entrar y costear")}
                 </button>
@@ -252,7 +252,7 @@ export default function LoginPage() {
                     setError("");
                     setMensaje("");
                   }}
-                  className="mt-4 w-full text-center text-sm font-medium text-[#C45C26] hover:underline"
+                  className="mt-4 w-full text-center text-sm font-medium text-[#B45322] hover:underline"
                 >
                   {recuperando ? "Volver a entrar" : "¿Olvidaste tu contraseña?"}
                 </button>
@@ -262,7 +262,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => router.push("/register")}
-                    className="font-medium text-[#C45C26] hover:underline"
+                    className="font-medium text-[#B45322] hover:underline"
                   >
                     Crear cuenta
                   </button>
