@@ -7,11 +7,63 @@ import { supabase } from "@/lib/supabase";
 import { LogoLockup } from "@/components/LogoMark";
 
 const PASOS = [
-  { n: "01", titulo: "Compras reales", texto: "Registra la factura del proveedor y parte del costo real." },
-  { n: "02", titulo: "Pérdidas controladas", texto: "Incluye la merma para que el plato cubra lo que se pierde." },
-  { n: "03", titulo: "Salsas y bases", texto: "Costea las preparaciones, no solo el plato final." },
-  { n: "04", titulo: "Margen claro", texto: "Define el food cost y obtén un precio de venta coherente." },
-];
+  { n: "01", titulo: "Compras reales", texto: "Registra la factura del proveedor y parte del costo real.", icono: "compras" },
+  { n: "02", titulo: "Pérdidas controladas", texto: "Incluye la merma para que el plato cubra lo que se pierde.", icono: "merma" },
+  { n: "03", titulo: "Salsas y bases", texto: "Costea las preparaciones, no solo el plato final.", icono: "salsas" },
+  { n: "04", titulo: "Margen claro", texto: "Define el food cost y obtén un precio de venta coherente.", icono: "margen" },
+] as const;
+
+function IconoPaso({ tipo }: { tipo: (typeof PASOS)[number]["icono"] }) {
+  const common = {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.6,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    className: "h-4 w-4",
+    "aria-hidden": true,
+  };
+
+  if (tipo === "compras") {
+    return (
+      <svg {...common}>
+        <path d="M6 7h15l-1.4 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.6L5.2 4H3" />
+        <circle cx="9" cy="20" r="1.2" />
+        <circle cx="18" cy="20" r="1.2" />
+      </svg>
+    );
+  }
+
+  if (tipo === "merma") {
+    return (
+      <svg {...common}>
+        <path d="M12 3v4" />
+        <path d="M8 7h8l1.5 4H6.5L8 7Z" />
+        <path d="M5 11h14v2.5a7 7 0 0 1-14 0V11Z" />
+      </svg>
+    );
+  }
+
+  if (tipo === "salsas") {
+    return (
+      <svg {...common}>
+        <path d="M8 10c0-3 1.8-5 4-5s4 2 4 5" />
+        <path d="M6 10h12v2.5a6 6 0 0 1-12 0V10Z" />
+        <path d="M9 19h6" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg {...common}>
+      <path d="M4 19V9" />
+      <path d="M10 19V5" />
+      <path d="M16 19v-7" />
+      <path d="M3 19h18" />
+    </svg>
+  );
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -91,7 +143,13 @@ export default function LoginPage() {
             >
               Entra y sigue costeando tu carta
             </h1>
-            <p className="mt-3 max-w-lg text-sm leading-relaxed text-[#6B6560] sm:text-base">
+            <p
+              className="mt-3 max-w-lg text-lg leading-snug text-[#C45C26] sm:text-xl"
+              style={{ fontFamily: "Playfair Display, serif" }}
+            >
+              Aquí cada gramo cuenta.
+            </p>
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-[#6B6560] sm:text-base">
               Compras, mermas, recetas y food cost en un solo lugar.
             </p>
 
@@ -101,8 +159,18 @@ export default function LoginPage() {
                   key={paso.n}
                   className="rounded-xl border border-[#E8E4DF] bg-white/80 px-4 py-4"
                 >
-                  <p className="text-[11px] font-semibold tracking-[0.16em] text-[#C45C26]">{paso.n}</p>
-                  <h2 className="mt-1 text-sm font-semibold text-[#1C1B19]">{paso.titulo}</h2>
+                  <div className="flex items-center justify-between gap-3">
+                    <p
+                      className="text-2xl leading-none text-[#C45C26]"
+                      style={{ fontFamily: "Playfair Display, serif" }}
+                    >
+                      {paso.n}
+                    </p>
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F6F4F1] text-[#C45C26]">
+                      <IconoPaso tipo={paso.icono} />
+                    </span>
+                  </div>
+                  <h2 className="mt-3 text-sm font-semibold text-[#1C1B19]">{paso.titulo}</h2>
                   <p className="mt-1 text-xs leading-relaxed text-[#6B6560]">{paso.texto}</p>
                 </article>
               ))}
@@ -110,7 +178,8 @@ export default function LoginPage() {
           </div>
 
           <div className="order-1 lg:order-2">
-            <div className="rounded-2xl border border-[#E8E4DF] bg-white p-6 shadow-[0_18px_50px_rgba(28,27,25,0.08)] sm:p-8">
+            <div className="relative overflow-hidden rounded-2xl border border-[#E4D5C8] bg-[#FFFCF9] p-6 shadow-[0_18px_50px_rgba(196,92,38,0.08)] sm:p-8">
+              <div className="absolute inset-x-0 top-0 h-1 bg-[#C45C26]/80" />
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C45C26]">
                 {recuperando ? "Recuperar acceso" : "Iniciar sesión"}
               </p>
@@ -145,7 +214,7 @@ export default function LoginPage() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       autoComplete="email"
-                      className="w-full rounded-xl border border-[#E8E4DF] bg-[#FAFAFA] px-4 py-3 text-sm text-[#1C1B19] placeholder-[#A09A8D] transition-colors focus:border-[#C45C26] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C45C26]/20"
+                      className="w-full rounded-xl border border-[#E4D5C8] bg-white px-4 py-3 text-sm text-[#1C1B19] placeholder-[#A09A8D] transition-colors focus:border-[#C45C26] focus:outline-none focus:ring-2 focus:ring-[#C45C26]/20"
                       placeholder="chef@restaurante.com"
                     />
                   </div>
@@ -161,7 +230,7 @@ export default function LoginPage() {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         autoComplete="current-password"
-                        className="w-full rounded-xl border border-[#E8E4DF] bg-[#FAFAFA] px-4 py-3 text-sm text-[#1C1B19] placeholder-[#A09A8D] transition-colors focus:border-[#C45C26] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C45C26]/20"
+                        className="w-full rounded-xl border border-[#E4D5C8] bg-white px-4 py-3 text-sm text-[#1C1B19] placeholder-[#A09A8D] transition-colors focus:border-[#C45C26] focus:outline-none focus:ring-2 focus:ring-[#C45C26]/20"
                         placeholder="Tu contraseña"
                       />
                     </div>
@@ -174,7 +243,7 @@ export default function LoginPage() {
                 >
                   {loading ? (recuperando ? "Enviando..." : "Entrando...") : (recuperando ? "Enviar enlace" : "Entrar y costear")}
                 </button>
-                <p className="mt-3 text-center text-xs text-[#A39E97]">Tus datos están seguros</p>
+                <p className="mt-3 text-center text-xs text-[#8A7F76]">Tu cocina, con números claros.</p>
 
                 <button
                   type="button"
