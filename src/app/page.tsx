@@ -57,7 +57,7 @@ export default function HomePage() {
               className="mt-4 max-w-2xl text-5xl font-semibold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl"
               style={{ fontFamily: "Playfair Display, serif" }}
             >
-              Sabe cuánto te cuesta y cuánto te deja cada plato
+              Por fin vas a saber cuánto te cuesta y cuánto te deja cada plato
             </h1>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-[#6B6560] sm:text-lg">
               Costea tu carta con compras reales, mermas y food cost. El precio de venta sale del margen, no de una estimación.
