@@ -12,6 +12,7 @@ type Ingredient = {
   precio_compra: number;
   cantidad_compra: number;
   precio_por_unidad: number;
+  categoria?: string | null;
 };
 
 type Pestana = "catalogo" | "mis";
@@ -23,7 +24,20 @@ const EMOJIS: Record<string, string> = {
   Vegetales: "🥬",
   Granos: "🌾",
   Frutas: "🍓",
+  Otros: "📦",
 };
+
+const CATEGORIAS_USUARIO = [
+  "Carnes",
+  "Charcutería",
+  "Lácteos",
+  "Vegetales",
+  "Granos",
+  "Frutas",
+  "Otros",
+];
+
+const CATEGORIA_LOCAL_KEY = "micocinapro-categorias-ingredientes";
 
 const UNIDADES = [
   "kg",
@@ -53,6 +67,7 @@ export default function IngredientesPage() {
   const [indicador, setIndicador] = useState({ left: 0, width: 0 });
   const [confirmarDuplicadoCatalogo, setConfirmarDuplicadoCatalogo] = useState(false);
   const [confirmarDuplicadoNuevo, setConfirmarDuplicadoNuevo] = useState(false);
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
 
   const catalogoTabRef = useRef<HTMLButtonElement>(null);
   const misTabRef = useRef<HTMLButtonElement>(null);
@@ -71,6 +86,7 @@ export default function IngredientesPage() {
   const [precioGuardado, setPrecioGuardado] = useState("");
   const [cantidadGuardado, setCantidadGuardado] = useState("1");
   const [unidadGuardado, setUnidadGuardado] = useState("kg");
+  const [categoriaGuardado, setCategoriaGuardado] = useState("Otros");
 
   useEffect(() => {
     fetchIngredients();
@@ -127,7 +143,10 @@ export default function IngredientesPage() {
         .eq("user_id", user.id)
         .order("nombre");
       if (fetchError) setError(fetchError.message);
-      else setIngredients(data || []);
+      else setIngredients((data || []).map((item) => ({
+        ...item,
+        categoria: resolverCategoria(item),
+      })));
     } catch (err) {
       setError("Error al cargar los ingredientes");
     } finally {
@@ -139,8 +158,35 @@ export default function IngredientesPage() {
 
   const normalizarNombre = (nombre: string) => nombre.trim().toLowerCase();
 
+  const leerCategoriasLocales = (): Record<string, string> => {
+    try {
+      return JSON.parse(window.localStorage.getItem(CATEGORIA_LOCAL_KEY) || "{}");
+    } catch {
+      return {};
+    }
+  };
+
+  const guardarCategoriaLocal = (id: string, categoria: string) => {
+    const actuales = leerCategoriasLocales();
+    actuales[id] = categoria;
+    window.localStorage.setItem(CATEGORIA_LOCAL_KEY, JSON.stringify(actuales));
+  };
+
+  const categoriaDesdeCatalogo = (nombre: string) =>
+    CATALOGO.find((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre))?.categoria;
+
+  const resolverCategoria = (item: Ingredient) => {
+    if (item.categoria && CATEGORIAS_USUARIO.includes(item.categoria)) return item.categoria;
+    const local = typeof window !== "undefined" ? leerCategoriasLocales()[item.id] : undefined;
+    if (local && CATEGORIAS_USUARIO.includes(local)) return local;
+    return "Otros";
+  };
+
   const yaLoTiene = (nombre: string) =>
     ingredients.some((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre));
+
+  const esErrorDeCategoria = (message?: string) =>
+    !!message && /categoria/i.test(message);
 
   const mostrarExito = () => {
     setAdvertencia("");
@@ -180,18 +226,33 @@ export default function IngredientesPage() {
 
     const precio_por_unidad = precioNum / cantidadNum;
 
-    const { error: insertError } = await supabase.from("ingredients").insert({
+    const payload = {
       user_id: user.id,
       nombre: item.nombre,
       unidad_compra: unidadEdit,
       precio_compra: precioNum,
       cantidad_compra: cantidadNum,
       precio_por_unidad,
-    });
+      categoria: item.categoria,
+    };
+
+    let { data: insertado, error: insertError } = await supabase
+      .from("ingredients")
+      .insert(payload)
+      .select("id")
+      .single();
+
+    if (insertError && esErrorDeCategoria(insertError.message)) {
+      const { categoria: _categoria, ...sinCategoria } = payload;
+      const retry = await supabase.from("ingredients").insert(sinCategoria).select("id").single();
+      insertado = retry.data;
+      insertError = retry.error;
+    }
 
     if (insertError) {
       setError(insertError.message);
     } else {
+      if (insertado?.id) guardarCategoriaLocal(insertado.id, item.categoria);
       setEditando(null);
       setConfirmarDuplicadoCatalogo(false);
       setError(null);
@@ -220,18 +281,34 @@ export default function IngredientesPage() {
 
     const precio_por_unidad = precioNum / cantidadNum;
 
-    const { error: insertError } = await supabase.from("ingredients").insert({
+    const categoriaNueva = categoriaDesdeCatalogo(nombreNuevo) || "Otros";
+    const payload = {
       user_id: user.id,
       nombre: nombreNuevo.trim(),
       unidad_compra: unidadNuevo,
       precio_compra: precioNum,
       cantidad_compra: cantidadNum,
       precio_por_unidad,
-    });
+      categoria: categoriaNueva,
+    };
+
+    let { data: insertado, error: insertError } = await supabase
+      .from("ingredients")
+      .insert(payload)
+      .select("id")
+      .single();
+
+    if (insertError && esErrorDeCategoria(insertError.message)) {
+      const { categoria: _categoria, ...sinCategoria } = payload;
+      const retry = await supabase.from("ingredients").insert(sinCategoria).select("id").single();
+      insertado = retry.data;
+      insertError = retry.error;
+    }
 
     if (insertError) {
       setError(insertError.message);
     } else {
+      if (insertado?.id) guardarCategoriaLocal(insertado.id, categoriaNueva);
       setMostrarFormularioNuevo(false);
       setNombreNuevo("");
       setPrecioNuevo("");
@@ -249,6 +326,8 @@ export default function IngredientesPage() {
     setPrecioGuardado(String(item.precio_compra ?? ""));
     setCantidadGuardado(String(item.cantidad_compra ?? 1));
     setUnidadGuardado(item.unidad_compra || "kg");
+    setCategoriaGuardado(resolverCategoria(item));
+    setEliminandoId(null);
   };
 
   const guardarEdicionGuardado = async (item: Ingredient) => {
@@ -262,24 +341,43 @@ export default function IngredientesPage() {
       return;
     }
 
-    const { error: updateError } = await supabase
+    const cambios = {
+      precio_compra: precioNum,
+      cantidad_compra: cantidadNum,
+      unidad_compra: unidadGuardado,
+      precio_por_unidad: precioNum / cantidadNum,
+      categoria: categoriaGuardado,
+    };
+
+    let { error: updateError } = await supabase
       .from("ingredients")
-      .update({
-        precio_compra: precioNum,
-        cantidad_compra: cantidadNum,
-        unidad_compra: unidadGuardado,
-        precio_por_unidad: precioNum / cantidadNum,
-      })
+      .update(cambios)
       .eq("id", item.id)
       .eq("user_id", user.id);
+
+    if (updateError && esErrorDeCategoria(updateError.message)) {
+      const { categoria: _categoria, ...sinCategoria } = cambios;
+      const retry = await supabase
+        .from("ingredients")
+        .update(sinCategoria)
+        .eq("id", item.id)
+        .eq("user_id", user.id);
+      updateError = retry.error;
+    }
 
     if (updateError) {
       setError(updateError.message);
     } else {
+      guardarCategoriaLocal(item.id, categoriaGuardado);
       setEditandoGuardado(null);
       setError(null);
       fetchIngredients();
     }
+  };
+
+  const pedirEliminar = (id: string) => {
+    setEliminandoId(id);
+    setEditandoGuardado(null);
   };
 
   const eliminarIngrediente = async (id: string) => {
@@ -299,6 +397,7 @@ export default function IngredientesPage() {
 
     setIngredients((prev) => prev.filter((item) => item.id !== id));
     if (editandoGuardado === id) setEditandoGuardado(null);
+    setEliminandoId(null);
     setError(null);
   };
 
@@ -359,6 +458,18 @@ export default function IngredientesPage() {
         >
           {UNIDADES.map((u) => (
             <option key={u} value={u}>{u}</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="block text-xs text-gray-600 mb-1">Categoría</label>
+        <select
+          value={categoriaGuardado}
+          onChange={(e) => setCategoriaGuardado(e.target.value)}
+          className="w-full px-3 py-2 border rounded-lg text-sm"
+        >
+          {CATEGORIAS_USUARIO.map((categoria) => (
+            <option key={categoria} value={categoria}>{categoria}</option>
           ))}
         </select>
       </div>
@@ -548,7 +659,7 @@ export default function IngredientesPage() {
                               <div className="mb-3 flex items-start justify-between gap-2">
                                 <p className="font-medium">{item.nombre}</p>
                                 {duplicado && (
-                                  <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                                  <span className="shrink-0 text-[11px] font-medium text-[#C45C26]/80">
                                     Ya lo tienes
                                   </span>
                                 )}
@@ -614,7 +725,7 @@ export default function IngredientesPage() {
                               <div className="flex items-start justify-between gap-2">
                                 <p className="font-medium">{item.nombre}</p>
                                 {duplicado && (
-                                  <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                                  <span className="shrink-0 text-[11px] font-medium text-[#C45C26]/80">
                                     Ya lo tienes
                                   </span>
                                 )}
@@ -640,66 +751,51 @@ export default function IngredientesPage() {
             ) : ingredientesFiltrados.length === 0 ? (
               <p className="text-sm text-gray-500">No hay ingredientes con ese nombre.</p>
             ) : (
-              <>
-                <div className="space-y-3 md:hidden">
-                  {ingredientesFiltrados.map((item) => (
-                    <div key={item.id} className="rounded-2xl border border-gray-200 bg-white p-4">
-                      {editandoGuardado === item.id ? (
-                        <>
-                          <p className="mb-3 font-medium">{item.nombre}</p>
-                          {camposEdicionGuardado(item)}
-                        </>
-                      ) : (
-                        <>
-                          <p className="font-medium">{item.nombre}</p>
-                          <p className="mt-1 text-sm text-gray-600">{formatCOP(item.precio_compra)}</p>
-                          <p className="text-sm text-gray-600">{item.cantidad_compra} {item.unidad_compra}</p>
-                          <p className="mt-1 text-xs text-[#C45C26]">Precio unitario: {precioGuardadoPorUnidadMenor(item)}</p>
-                          <div className="mt-3 flex flex-wrap gap-3">
-                            <button
-                              onClick={() => iniciarEdicionGuardado(item)}
-                              className="text-sm font-medium text-[#C45C26] hover:underline"
-                            >
-                              Editar
-                            </button>
-                            <button
-                              onClick={() => eliminarIngrediente(item.id)}
-                              className="text-sm font-medium text-red-600 hover:underline"
-                            >
-                              Eliminar
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="hidden overflow-x-auto rounded-2xl border border-gray-200 bg-white md:block">
-                  <table className="w-full min-w-[720px] text-left">
-                    <thead className="bg-gray-50 border-b">
-                      <tr>
-                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Nombre</th>
-                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Precio de compra</th>
-                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Cantidad</th>
-                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Precio unitario</th>
-                        <th className="px-4 py-3 text-sm font-medium text-gray-600">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {ingredientesFiltrados.map((item) => (
-                        <tr key={item.id} className="align-top">
-                          <td className="px-4 py-4 font-medium">{item.nombre}</td>
-                          {editandoGuardado === item.id ? (
-                            <td className="px-4 py-3" colSpan={4}>
-                              {camposEdicionGuardado(item)}
-                            </td>
-                          ) : (
-                            <>
-                              <td className="px-4 py-4">{formatCOP(item.precio_compra)}</td>
-                              <td className="px-4 py-4">{item.cantidad_compra} {item.unidad_compra}</td>
-                              <td className="px-4 py-4">{precioGuardadoPorUnidadMenor(item)}</td>
-                              <td className="px-4 py-4">
+              <div className="space-y-8">
+                {CATEGORIAS_USUARIO.map((cat) => {
+                  const items = ingredientesFiltrados.filter((item) => resolverCategoria(item) === cat);
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={cat}>
+                      <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                        <span>{EMOJIS[cat] || "📦"}</span>
+                        {cat}
+                      </h2>
+                      <div className="space-y-3">
+                        {items.map((item) => (
+                          <div key={item.id} className="rounded-2xl border border-gray-200 bg-white p-4">
+                            {editandoGuardado === item.id ? (
+                              <>
+                                <p className="mb-3 font-medium">{item.nombre}</p>
+                                {camposEdicionGuardado(item)}
+                              </>
+                            ) : eliminandoId === item.id ? (
+                              <>
+                                <p className="font-medium">{item.nombre}</p>
+                                <p className="mt-2 text-sm text-gray-700">¿Estás seguro de eliminar este ingrediente?</p>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  <button
+                                    onClick={() => eliminarIngrediente(item.id)}
+                                    className="px-3 py-2 text-sm rounded-lg bg-red-600 text-white"
+                                  >
+                                    Sí, eliminar
+                                  </button>
+                                  <button
+                                    onClick={() => setEliminandoId(null)}
+                                    className="px-3 py-2 border text-sm rounded-lg"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              </>
+                            ) : (
+                              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                  <p className="font-medium">{item.nombre}</p>
+                                  <p className="mt-1 text-sm text-gray-600">{formatCOP(item.precio_compra)}</p>
+                                  <p className="text-sm text-gray-600">{item.cantidad_compra} {item.unidad_compra}</p>
+                                  <p className="mt-1 text-xs text-[#C45C26]">Precio unitario: {precioGuardadoPorUnidadMenor(item)}</p>
+                                </div>
                                 <div className="flex flex-wrap gap-3">
                                   <button
                                     onClick={() => iniciarEdicionGuardado(item)}
@@ -708,21 +804,21 @@ export default function IngredientesPage() {
                                     Editar
                                   </button>
                                   <button
-                                    onClick={() => eliminarIngrediente(item.id)}
+                                    onClick={() => pedirEliminar(item.id)}
                                     className="text-sm font-medium text-red-600 hover:underline"
                                   >
                                     Eliminar
                                   </button>
                                 </div>
-                              </td>
-                            </>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
