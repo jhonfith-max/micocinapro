@@ -18,7 +18,15 @@ type Ingredient = {
   precio_anterior?: number | null;
 };
 
-type Pestana = "catalogo" | "mis" | "categorias";
+type Pestana = "catalogo" | "mis" | "categorias" | "proveedores";
+
+type Supplier = {
+  id: string;
+  nombre: string;
+  telefono?: string | null;
+  correo?: string | null;
+  notas?: string | null;
+};
 
 type ExtraLocal = {
   proveedor?: string;
@@ -48,8 +56,10 @@ const CATEGORIAS_USUARIO = [
 
 const CATEGORIA_LOCAL_KEY = "micocinapro-categorias-ingredientes";
 const CATEGORIAS_PROPIAS_KEY = "micocinapro-categorias-propias";
+const PROVEEDORES_LOCAL_KEY = "micocinapro-proveedores";
 const EXTRA_LOCAL_KEY = "micocinapro-ingredientes-extra";
 const CREAR_CATEGORIA = "__crear_categoria__";
+const CREAR_PROVEEDOR = "__crear_proveedor__";
 
 const ALERGENOS_BASE = [
   "Gluten",
@@ -98,10 +108,18 @@ export default function IngredientesPage() {
   const [nombreCategoriaEdit, setNombreCategoriaEdit] = useState("");
   const [eliminandoCategoria, setEliminandoCategoria] = useState<string | null>(null);
   const [nuevaCategoriaTab, setNuevaCategoriaTab] = useState("");
+  const [proveedores, setProveedores] = useState<Supplier[]>([]);
+  const [nombreProveedor, setNombreProveedor] = useState("");
+  const [telefonoProveedor, setTelefonoProveedor] = useState("");
+  const [correoProveedor, setCorreoProveedor] = useState("");
+  const [notasProveedor, setNotasProveedor] = useState("");
+  const [editandoProveedor, setEditandoProveedor] = useState<string | null>(null);
+  const [eliminandoProveedor, setEliminandoProveedor] = useState<string | null>(null);
 
   const catalogoTabRef = useRef<HTMLButtonElement>(null);
   const misTabRef = useRef<HTMLButtonElement>(null);
   const categoriasTabRef = useRef<HTMLButtonElement>(null);
+  const proveedoresTabRef = useRef<HTMLButtonElement>(null);
   const buscadorRef = useRef<HTMLInputElement>(null);
   const primeraPestana = useRef(true);
 
@@ -116,6 +134,7 @@ export default function IngredientesPage() {
   const [categoriaNuevo, setCategoriaNuevo] = useState("Otros");
   const [nombreCategoriaNueva, setNombreCategoriaNueva] = useState("");
   const [proveedorNuevo, setProveedorNuevo] = useState("");
+  const [proveedorNuevoSelect, setProveedorNuevoSelect] = useState("");
   const [alergenosNuevo, setAlergenosNuevo] = useState<string[]>([]);
 
   const [precioGuardado, setPrecioGuardado] = useState("");
@@ -123,6 +142,7 @@ export default function IngredientesPage() {
   const [unidadGuardado, setUnidadGuardado] = useState("kg");
   const [categoriaGuardado, setCategoriaGuardado] = useState("Otros");
   const [proveedorGuardado, setProveedorGuardado] = useState("");
+  const [proveedorGuardadoSelect, setProveedorGuardadoSelect] = useState("");
   const [alergenosGuardado, setAlergenosGuardado] = useState<string[]>([]);
 
   useEffect(() => {
@@ -158,7 +178,9 @@ export default function IngredientesPage() {
           ? catalogoTabRef.current
           : pestana === "mis"
             ? misTabRef.current
-            : categoriasTabRef.current;
+            : pestana === "categorias"
+              ? categoriasTabRef.current
+              : proveedoresTabRef.current;
       if (!activa) return;
       setIndicador({
         left: activa.offsetLeft,
@@ -187,15 +209,18 @@ export default function IngredientesPage() {
       if (fetchError) setError(fetchError.message);
       else {
         const extras = leerExtrasLocales();
-        setIngredients((data || []).map((item) => ({
+        const cargados = (data || []).map((item) => ({
           ...item,
           categoria: resolverCategoria(item),
           proveedor: item.proveedor || extras[item.id]?.proveedor || "",
           alergenos: item.alergenos || extras[item.id]?.alergenos || "",
           precio_anterior: item.precio_anterior ?? extras[item.id]?.precio_anterior ?? null,
-        })));
+        }));
+        setIngredients(cargados);
+        await cargarCategoriasPropias(user.id, cargados);
       }
-      await cargarCategoriasPropias(user.id);
+      if (fetchError) await cargarCategoriasPropias(user.id);
+      await cargarProveedores(user.id);
     } catch (err) {
       setError("Error al cargar los ingredientes");
     } finally {
@@ -232,6 +257,19 @@ export default function IngredientesPage() {
 
   const guardarCategoriasPropiasLocales = (lista: string[]) => {
     window.localStorage.setItem(CATEGORIAS_PROPIAS_KEY, JSON.stringify(lista));
+  };
+
+  const leerProveedoresLocales = (): Supplier[] => {
+    try {
+      const valor = JSON.parse(window.localStorage.getItem(PROVEEDORES_LOCAL_KEY) || "[]");
+      return Array.isArray(valor) ? valor : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const guardarProveedoresLocales = (lista: Supplier[]) => {
+    window.localStorage.setItem(PROVEEDORES_LOCAL_KEY, JSON.stringify(lista));
   };
 
   const leerExtrasLocales = (): Record<string, ExtraLocal> => {
@@ -291,7 +329,7 @@ export default function IngredientesPage() {
     ingredients.find((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre));
 
   const esErrorDeColumnaNueva = (message?: string) =>
-    !!message && /categoria|proveedor|alergenos|precio_anterior|ingredient_categories/i.test(message);
+    !!message && /categoria|proveedor|alergenos|precio_anterior|ingredient_categories|suppliers/i.test(message);
 
   const sinColumnasNuevas = <T extends Record<string, unknown>>(payload: T) => {
     const copia = { ...payload };
@@ -309,7 +347,7 @@ export default function IngredientesPage() {
     setPestana(nueva);
   };
 
-  const cargarCategoriasPropias = async (userId: string) => {
+  const cargarCategoriasPropias = async (userId: string, ingredientesCargados: Ingredient[] = ingredients) => {
     const { data, error: fetchError } = await supabase
       .from("ingredient_categories")
       .select("nombre")
@@ -322,8 +360,67 @@ export default function IngredientesPage() {
     }
 
     const nombres = (data || []).map((item) => item.nombre).filter(Boolean);
-    setCategoriasPropias(nombres);
-    guardarCategoriasPropiasLocales(nombres);
+    const derivadas = ingredientesCargados
+      .map((item) => resolverCategoria(item))
+      .filter((categoria) => categoria && !CATEGORIAS_USUARIO.includes(categoria));
+    const faltantes = Array.from(new Set(derivadas.filter((categoria) => !nombres.includes(categoria))));
+    for (const categoria of faltantes) {
+      await supabase.from("ingredient_categories").insert({ user_id: userId, nombre: categoria });
+    }
+    const finales = Array.from(new Set([...nombres, ...faltantes])).sort((a, b) => a.localeCompare(b, "es"));
+    setCategoriasPropias(finales);
+    guardarCategoriasPropiasLocales(finales);
+  };
+
+  const cargarProveedores = async (userId: string) => {
+    const { data, error: fetchError } = await supabase
+      .from("suppliers")
+      .select("id, nombre, telefono, correo, notas")
+      .eq("user_id", userId)
+      .order("nombre");
+
+    if (fetchError) {
+      setProveedores(leerProveedoresLocales());
+      return;
+    }
+
+    const lista = (data || []) as Supplier[];
+    setProveedores(lista);
+    guardarProveedoresLocales(lista);
+  };
+
+  const persistirProveedor = async (
+    userId: string,
+    datos: { nombre: string; telefono?: string; correo?: string; notas?: string }
+  ) => {
+    const nombre = datos.nombre.trim();
+    if (!nombre) return;
+
+    const { error: insertError } = await supabase.from("suppliers").insert({
+      user_id: userId,
+      nombre,
+      telefono: datos.telefono?.trim() || null,
+      correo: datos.correo?.trim() || null,
+      notas: datos.notas?.trim() || null,
+    });
+
+    if (insertError && !/duplicate|unique/i.test(insertError.message)) {
+      const locales = leerProveedoresLocales();
+      if (!locales.some((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre))) {
+        locales.push({
+          id: `local-${Date.now()}`,
+          nombre,
+          telefono: datos.telefono?.trim() || "",
+          correo: datos.correo?.trim() || "",
+          notas: datos.notas?.trim() || "",
+        });
+        guardarProveedoresLocales(locales);
+        setProveedores(locales);
+      }
+      return;
+    }
+
+    await cargarProveedores(userId);
   };
 
   const persistirCategoriaPropia = async (userId: string, nombre: string) => {
@@ -478,6 +575,7 @@ export default function IngredientesPage() {
         ? nombreCategoriaNueva.trim()
         : normalizarCategoria(categoriaNuevo) || "Otros";
     const alergenosTexto = serializarAlergenos(alergenosNuevo);
+    const proveedorNombre = nombreProveedorResuelto(proveedorNuevoSelect, proveedorNuevo);
     const payload = {
       user_id: user.id,
       nombre: nombreNuevo.trim(),
@@ -486,7 +584,7 @@ export default function IngredientesPage() {
       cantidad_compra: cantidadNum,
       precio_por_unidad,
       categoria: categoriaNueva,
-      proveedor: proveedorNuevo.trim() || null,
+      proveedor: proveedorNombre || null,
       alergenos: alergenosTexto || null,
     };
 
@@ -508,11 +606,12 @@ export default function IngredientesPage() {
       if (insertado?.id) {
         guardarCategoriaLocal(insertado.id, categoriaNueva);
         guardarExtrasLocales(insertado.id, {
-          proveedor: proveedorNuevo.trim(),
+          proveedor: proveedorNombre,
           alergenos: alergenosTexto,
         });
       }
       await persistirCategoriaPropia(user.id, categoriaNueva);
+      if (proveedorNombre) await persistirProveedor(user.id, { nombre: proveedorNombre });
       setMostrarFormularioNuevo(false);
       setNombreNuevo("");
       setPrecioNuevo("");
@@ -520,6 +619,7 @@ export default function IngredientesPage() {
       setCategoriaNuevo("Otros");
       setNombreCategoriaNueva("");
       setProveedorNuevo("");
+      setProveedorNuevoSelect("");
       setAlergenosNuevo([]);
       setConfirmarDuplicadoNuevo(false);
       setError(null);
@@ -535,7 +635,12 @@ export default function IngredientesPage() {
     setCantidadGuardado(String(item.cantidad_compra ?? 1));
     setUnidadGuardado(item.unidad_compra || "kg");
     setCategoriaGuardado(resolverCategoria(item));
-    setProveedorGuardado(item.proveedor || "");
+    const proveedorActual = item.proveedor || "";
+    const existeProveedor = proveedores.some(
+      (proveedor) => normalizarNombre(proveedor.nombre) === normalizarNombre(proveedorActual)
+    );
+    setProveedorGuardadoSelect(proveedorActual ? (existeProveedor ? proveedorActual : CREAR_PROVEEDOR) : "");
+    setProveedorGuardado(existeProveedor ? "" : proveedorActual);
     setAlergenosGuardado(parseAlergenos(item.alergenos));
     setEliminandoId(null);
   };
@@ -552,13 +657,14 @@ export default function IngredientesPage() {
     }
 
     const alergenosTexto = serializarAlergenos(alergenosGuardado);
+    const proveedorNombre = nombreProveedorResuelto(proveedorGuardadoSelect, proveedorGuardado);
     const cambios: Record<string, unknown> = {
       precio_compra: precioNum,
       cantidad_compra: cantidadNum,
       unidad_compra: unidadGuardado,
       precio_por_unidad: precioNum / cantidadNum,
       categoria: categoriaGuardado,
-      proveedor: proveedorGuardado.trim() || null,
+      proveedor: proveedorNombre || null,
       alergenos: alergenosTexto || null,
     };
 
@@ -586,11 +692,12 @@ export default function IngredientesPage() {
     } else {
       guardarCategoriaLocal(item.id, categoriaGuardado);
       guardarExtrasLocales(item.id, {
-        proveedor: proveedorGuardado.trim(),
+        proveedor: proveedorNombre,
         alergenos: alergenosTexto,
         precio_anterior: cambios.precio_anterior != null ? Number(cambios.precio_anterior) : item.precio_anterior ?? null,
       });
       await persistirCategoriaPropia(user.id, categoriaGuardado);
+      if (proveedorNombre) await persistirProveedor(user.id, { nombre: proveedorNombre });
       setEditandoGuardado(null);
       setError(null);
       mostrarExito("Producto actualizado correctamente");
@@ -744,6 +851,118 @@ export default function IngredientesPage() {
     fetchIngredients();
   };
 
+  const limpiarFormularioProveedor = () => {
+    setNombreProveedor("");
+    setTelefonoProveedor("");
+    setCorreoProveedor("");
+    setNotasProveedor("");
+    setEditandoProveedor(null);
+  };
+
+  const guardarProveedorDesdeTab = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const nombre = nombreProveedor.trim();
+    if (!nombre) {
+      setError("Escribe el nombre del proveedor");
+      return;
+    }
+
+    if (editandoProveedor) {
+      const actual = proveedores.find((item) => item.id === editandoProveedor);
+      const cambios = {
+        nombre,
+        telefono: telefonoProveedor.trim() || null,
+        correo: correoProveedor.trim() || null,
+        notas: notasProveedor.trim() || null,
+      };
+
+      const { error: updateError } = await supabase
+        .from("suppliers")
+        .update(cambios)
+        .eq("id", editandoProveedor)
+        .eq("user_id", user.id);
+
+      if (updateError) {
+        const locales = leerProveedoresLocales().map((item) =>
+          item.id === editandoProveedor ? { ...item, ...cambios, telefono: cambios.telefono || "", correo: cambios.correo || "", notas: cambios.notas || "" } : item
+        );
+        guardarProveedoresLocales(locales);
+        setProveedores(locales);
+      }
+
+      if (actual && actual.nombre !== nombre) {
+        const afectados = ingredients.filter(
+          (item) => normalizarNombre(item.proveedor || "") === normalizarNombre(actual.nombre)
+        );
+        for (const item of afectados) {
+          let { error: ingError } = await supabase
+            .from("ingredients")
+            .update({ proveedor: nombre })
+            .eq("id", item.id)
+            .eq("user_id", user.id);
+          if (ingError && esErrorDeColumnaNueva(ingError.message)) ingError = null;
+          guardarExtrasLocales(item.id, { proveedor: nombre });
+        }
+      }
+
+      limpiarFormularioProveedor();
+      setError(null);
+      mostrarExito("Proveedor actualizado");
+      fetchIngredients();
+      return;
+    }
+
+    if (proveedores.some((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre))) {
+      setError("Ese proveedor ya existe");
+      return;
+    }
+
+    await persistirProveedor(user.id, {
+      nombre,
+      telefono: telefonoProveedor,
+      correo: correoProveedor,
+      notas: notasProveedor,
+    });
+    limpiarFormularioProveedor();
+    setError(null);
+    mostrarExito("Proveedor agregado");
+  };
+
+  const iniciarEdicionProveedor = (proveedor: Supplier) => {
+    setEditandoProveedor(proveedor.id);
+    setNombreProveedor(proveedor.nombre);
+    setTelefonoProveedor(proveedor.telefono || "");
+    setCorreoProveedor(proveedor.correo || "");
+    setNotasProveedor(proveedor.notas || "");
+    setEliminandoProveedor(null);
+  };
+
+  const eliminarProveedor = async (id: string) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { error: deleteError } = await supabase
+      .from("suppliers")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+
+    if (deleteError) {
+      const locales = leerProveedoresLocales().filter((item) => item.id !== id);
+      guardarProveedoresLocales(locales);
+      setProveedores(locales);
+    }
+
+    setEliminandoProveedor(null);
+    if (editandoProveedor === id) limpiarFormularioProveedor();
+    setError(null);
+    mostrarExito("Proveedor eliminado");
+    fetchIngredients();
+  };
+
   const precioPorUnidadMenor = (precio: number, unidad: string) => {
     const u = unidad.toLowerCase();
     if (u === "kg") return formatCOP(precio / 1000) + "/g";
@@ -765,9 +984,18 @@ export default function IngredientesPage() {
     item.nombre.toLowerCase().includes(busqueda.toLowerCase())
   );
 
-  const categoriasFiltradas = categoriasDisponibles.filter((categoria) =>
+  const categoriasPropiasFiltradas = categoriasPersonalizadas.filter((categoria) =>
     categoria.toLowerCase().includes(busqueda.toLowerCase())
   );
+
+  const proveedoresFiltrados = proveedores.filter((proveedor) =>
+    [proveedor.nombre, proveedor.telefono, proveedor.correo, proveedor.notas]
+      .filter(Boolean)
+      .some((valor) => String(valor).toLowerCase().includes(busqueda.toLowerCase()))
+  );
+
+  const nombreProveedorResuelto = (select: string, escrito: string) =>
+    select === CREAR_PROVEEDOR ? escrito.trim() : select.trim();
 
   const clasePestana = (activa: boolean) =>
     `relative z-10 shrink-0 px-1 pb-3 text-sm font-medium transition-colors duration-200 ${
@@ -855,12 +1083,28 @@ export default function IngredientesPage() {
       </div>
       <div>
         <label className="block text-xs text-gray-600 mb-1">Proveedor (opcional)</label>
-        <input
-          value={proveedorGuardado}
-          onChange={(e) => setProveedorGuardado(e.target.value)}
-          placeholder="Nombre del proveedor"
+        <select
+          value={proveedorGuardadoSelect}
+          onChange={(e) => {
+            setProveedorGuardadoSelect(e.target.value);
+            if (e.target.value !== CREAR_PROVEEDOR) setProveedorGuardado("");
+          }}
           className="w-full px-3 py-2 border rounded-lg text-sm"
-        />
+        >
+          <option value="">Sin proveedor</option>
+          {proveedores.map((proveedor) => (
+            <option key={proveedor.id} value={proveedor.nombre}>{proveedor.nombre}</option>
+          ))}
+          <option value={CREAR_PROVEEDOR}>+ Escribir un proveedor nuevo</option>
+        </select>
+        {proveedorGuardadoSelect === CREAR_PROVEEDOR && (
+          <input
+            value={proveedorGuardado}
+            onChange={(e) => setProveedorGuardado(e.target.value)}
+            placeholder="Nombre del proveedor"
+            className="mt-2 w-full px-3 py-2 border rounded-lg text-sm"
+          />
+        )}
       </div>
       {camposAlergenos(alergenosGuardado, setAlergenosGuardado)}
       <p className="text-xs text-gray-500">
@@ -918,6 +1162,7 @@ export default function IngredientesPage() {
               setCategoriaNuevo("Otros");
               setNombreCategoriaNueva("");
               setProveedorNuevo("");
+              setProveedorNuevoSelect("");
               setAlergenosNuevo([]);
               setConfirmarDuplicadoNuevo(false);
               setAdvertencia("");
@@ -976,12 +1221,28 @@ export default function IngredientesPage() {
               </div>
               <div>
                 <label className="block text-xs mb-1 text-gray-600">Proveedor (opcional)</label>
-                <input
-                  value={proveedorNuevo}
-                  onChange={(e) => setProveedorNuevo(e.target.value)}
-                  placeholder="Nombre del proveedor"
+                <select
+                  value={proveedorNuevoSelect}
+                  onChange={(e) => {
+                    setProveedorNuevoSelect(e.target.value);
+                    if (e.target.value !== CREAR_PROVEEDOR) setProveedorNuevo("");
+                  }}
                   className="w-full px-3 py-2 border rounded-lg text-sm"
-                />
+                >
+                  <option value="">Sin proveedor</option>
+                  {proveedores.map((proveedor) => (
+                    <option key={proveedor.id} value={proveedor.nombre}>{proveedor.nombre}</option>
+                  ))}
+                  <option value={CREAR_PROVEEDOR}>+ Escribir un proveedor nuevo</option>
+                </select>
+                {proveedorNuevoSelect === CREAR_PROVEEDOR && (
+                  <input
+                    value={proveedorNuevo}
+                    onChange={(e) => setProveedorNuevo(e.target.value)}
+                    placeholder="Nombre del proveedor"
+                    className="mt-2 w-full px-3 py-2 border rounded-lg text-sm"
+                  />
+                )}
               </div>
               <div>
                 <label className="block text-xs mb-1 text-gray-600">¿Cuánto te cuesta?</label>
@@ -1009,6 +1270,7 @@ export default function IngredientesPage() {
                   setCategoriaNuevo("Otros");
                   setNombreCategoriaNueva("");
                   setProveedorNuevo("");
+                  setProveedorNuevoSelect("");
                   setAlergenosNuevo([]);
                   setConfirmarDuplicadoNuevo(false);
                   setAdvertencia("");
@@ -1033,7 +1295,9 @@ export default function IngredientesPage() {
               ? "Buscar en mis ingredientes..."
               : pestana === "categorias"
                 ? "Buscar categoría..."
-                : "Buscar producto..."
+                : pestana === "proveedores"
+                  ? "Buscar proveedor..."
+                  : "Buscar producto..."
           }
           className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#C45C26]/30 outline-none"
         />
@@ -1070,6 +1334,16 @@ export default function IngredientesPage() {
             className={clasePestana(pestana === "categorias")}
           >
             Categorías
+          </button>
+          <button
+            ref={proveedoresTabRef}
+            type="button"
+            role="tab"
+            aria-selected={pestana === "proveedores"}
+            onClick={() => cambiarPestana("proveedores")}
+            className={clasePestana(pestana === "proveedores")}
+          >
+            Proveedores
           </button>
           <span
             aria-hidden="true"
@@ -1271,7 +1545,7 @@ export default function IngredientesPage() {
               </div>
             )}
           </div>
-        ) : (
+        ) : pestana === "categorias" ? (
           <div role="tabpanel" className="space-y-5">
             <form onSubmit={crearCategoriaDesdeTab} className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
               <h2 className="font-semibold">Nueva categoría</h2>
@@ -1289,12 +1563,13 @@ export default function IngredientesPage() {
               </div>
             </form>
 
-            {categoriasFiltradas.length === 0 ? (
+            {categoriasPersonalizadas.length === 0 ? (
+              <p className="text-sm text-gray-500">Aún no tienes categorías propias.</p>
+            ) : categoriasPropiasFiltradas.length === 0 ? (
               <p className="text-sm text-gray-500">No hay categorías con ese nombre.</p>
             ) : (
               <div className="space-y-3">
-                {categoriasFiltradas.map((categoria) => {
-                  const fija = CATEGORIAS_USUARIO.includes(categoria);
+                {categoriasPropiasFiltradas.map((categoria) => {
                   const cantidad = ingredients.filter((item) => resolverCategoria(item) === categoria).length;
                   return (
                     <div key={categoria} className="rounded-2xl border border-gray-200 bg-white p-4">
@@ -1350,49 +1625,150 @@ export default function IngredientesPage() {
                           <div className="flex items-start gap-3">
                             <span className="text-xl">{EMOJIS[categoria] || "📦"}</span>
                             <div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <p className="font-medium">{categoria}</p>
-                                <span
-                                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                    fija
-                                      ? "bg-gray-100 text-gray-600"
-                                      : "bg-[#C45C26]/10 text-[#C45C26]"
-                                  }`}
-                                >
-                                  {fija ? "Fija" : "Propia"}
-                                </span>
-                              </div>
+                              <p className="font-medium">{categoria}</p>
                               <p className="mt-1 text-sm text-gray-500">
                                 {cantidad} {cantidad === 1 ? "ingrediente" : "ingredientes"}
                               </p>
                             </div>
                           </div>
-                          {fija ? (
-                            <p className="text-xs text-gray-400">No se puede editar ni eliminar</p>
-                          ) : (
-                            <div className="flex flex-wrap gap-3">
-                              <button
-                                onClick={() => iniciarEdicionCategoria(categoria)}
-                                className="text-sm font-medium text-[#C45C26] hover:underline"
-                              >
-                                Editar
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setEliminandoCategoria(categoria);
-                                  setEditandoCategoria(null);
-                                }}
-                                className="text-sm font-medium text-red-600 hover:underline"
-                              >
-                                Eliminar
-                              </button>
-                            </div>
-                          )}
+                          <div className="flex flex-wrap gap-3">
+                            <button
+                              onClick={() => iniciarEdicionCategoria(categoria)}
+                              className="text-sm font-medium text-[#C45C26] hover:underline"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              onClick={() => {
+                                setEliminandoCategoria(categoria);
+                                setEditandoCategoria(null);
+                              }}
+                              className="text-sm font-medium text-red-600 hover:underline"
+                            >
+                              Eliminar
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div role="tabpanel" className="space-y-5">
+            <form onSubmit={guardarProveedorDesdeTab} className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+              <h2 className="font-semibold">{editandoProveedor ? "Editar proveedor" : "Nuevo proveedor"}</h2>
+              <p className="mt-1 text-sm text-gray-500">Guarda los datos de quien te vende los ingredientes.</p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs text-gray-600">Nombre</label>
+                  <input
+                    value={nombreProveedor}
+                    onChange={(e) => setNombreProveedor(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-gray-600">Teléfono</label>
+                  <input
+                    value={telefonoProveedor}
+                    onChange={(e) => setTelefonoProveedor(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-gray-600">Correo</label>
+                  <input
+                    type="email"
+                    value={correoProveedor}
+                    onChange={(e) => setCorreoProveedor(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-gray-600">Notas (opcional)</label>
+                  <input
+                    value={notasProveedor}
+                    onChange={(e) => setNotasProveedor(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                  />
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="submit" className={`px-4 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}>
+                  {editandoProveedor ? "Guardar cambios" : "Agregar proveedor"}
+                </button>
+                {editandoProveedor && (
+                  <button
+                    type="button"
+                    onClick={limpiarFormularioProveedor}
+                    className="px-4 py-2 border text-sm rounded-lg"
+                  >
+                    Cancelar
+                  </button>
+                )}
+              </div>
+            </form>
+
+            {proveedores.length === 0 ? (
+              <p className="text-sm text-gray-500">Aún no tienes proveedores.</p>
+            ) : proveedoresFiltrados.length === 0 ? (
+              <p className="text-sm text-gray-500">No hay proveedores con esa búsqueda.</p>
+            ) : (
+              <div className="space-y-3">
+                {proveedoresFiltrados.map((proveedor) => (
+                  <div key={proveedor.id} className="rounded-2xl border border-gray-200 bg-white p-4">
+                    {eliminandoProveedor === proveedor.id ? (
+                      <>
+                        <p className="font-medium">{proveedor.nombre}</p>
+                        <p className="mt-2 text-sm text-gray-700">¿Estás seguro de eliminar este proveedor?</p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button
+                            onClick={() => eliminarProveedor(proveedor.id)}
+                            className="px-3 py-2 text-sm rounded-lg bg-red-600 text-white"
+                          >
+                            Sí, eliminar
+                          </button>
+                          <button
+                            onClick={() => setEliminandoProveedor(null)}
+                            className="px-3 py-2 border text-sm rounded-lg"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p className="font-medium">{proveedor.nombre}</p>
+                          {proveedor.telefono && <p className="mt-1 text-sm text-gray-600">{proveedor.telefono}</p>}
+                          {proveedor.correo && <p className="text-sm text-gray-600">{proveedor.correo}</p>}
+                          {proveedor.notas && <p className="mt-1 text-xs text-gray-500">{proveedor.notas}</p>}
+                        </div>
+                        <div className="flex flex-wrap gap-3">
+                          <button
+                            onClick={() => iniciarEdicionProveedor(proveedor)}
+                            className="text-sm font-medium text-[#C45C26] hover:underline"
+                          >
+                            Editar
+                          </button>
+                          <button
+                            onClick={() => {
+                              setEliminandoProveedor(proveedor.id);
+                              setEditandoProveedor(null);
+                            }}
+                            className="text-sm font-medium text-red-600 hover:underline"
+                          >
+                            Eliminar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -16,16 +16,30 @@ const ALERGENOS_BASE = [
   "Sulfitos",
 ];
 
+const CREAR_PROVEEDOR = "__crear_proveedor__";
+
 export default function NuevoIngredientePage() {
   const router = useRouter();
   const [nombre, setNombre] = useState("");
   const [unidad, setUnidad] = useState("kg");
   const [cantidad, setCantidad] = useState("1");
   const [precio, setPrecio] = useState("");
-  const [proveedor, setProveedor] = useState("");
+  const [proveedores, setProveedores] = useState<string[]>([]);
+  const [proveedorSelect, setProveedorSelect] = useState("");
+  const [proveedorNuevo, setProveedorNuevo] = useState("");
   const [alergenos, setAlergenos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const load = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data } = await supabase.from("suppliers").select("nombre").eq("user_id", user.id).order("nombre");
+      setProveedores((data || []).map((item) => item.nombre));
+    };
+    load();
+  }, []);
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,6 +48,7 @@ export default function NuevoIngredientePage() {
     if (!user) return;
     const qty = parseFloat(cantidad) || 1;
     const price = parseFloat(precio) || 0;
+    const proveedor = proveedorSelect === CREAR_PROVEEDOR ? proveedorNuevo.trim() : proveedorSelect.trim();
     const payload = {
       user_id: user.id,
       nombre: nombre.trim().toLowerCase(),
@@ -41,7 +56,7 @@ export default function NuevoIngredientePage() {
       cantidad_compra: qty,
       precio_compra: price,
       precio_por_unidad: price / qty,
-      proveedor: proveedor.trim() || null,
+      proveedor: proveedor || null,
       alergenos: alergenos.join(", ") || null,
     };
     let { error: insertError } = await supabase.from("ingredients").insert(payload);
@@ -51,6 +66,9 @@ export default function NuevoIngredientePage() {
       insertError = retry.error;
     }
     if (insertError) { setError(insertError.message); setLoading(false); return; }
+    if (proveedor) {
+      await supabase.from("suppliers").insert({ user_id: user.id, nombre: proveedor });
+    }
     router.push("/dashboard/ingredientes");
   };
 
@@ -84,7 +102,28 @@ export default function NuevoIngredientePage() {
         </div>
         <div>
           <label className="block text-sm text-[#6B6560] mb-1">Proveedor (opcional)</label>
-          <input value={proveedor} onChange={(e) => setProveedor(e.target.value)} className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
+          <select
+            value={proveedorSelect}
+            onChange={(e) => {
+              setProveedorSelect(e.target.value);
+              if (e.target.value !== CREAR_PROVEEDOR) setProveedorNuevo("");
+            }}
+            className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl"
+          >
+            <option value="">Sin proveedor</option>
+            {proveedores.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+            <option value={CREAR_PROVEEDOR}>+ Escribir un proveedor nuevo</option>
+          </select>
+          {proveedorSelect === CREAR_PROVEEDOR && (
+            <input
+              value={proveedorNuevo}
+              onChange={(e) => setProveedorNuevo(e.target.value)}
+              placeholder="Nombre del proveedor"
+              className="mt-2 w-full px-4 py-3 border border-[#E8E4DF] rounded-xl"
+            />
+          )}
         </div>
         <div>
           <p className="block text-sm text-[#6B6560] mb-2">Alérgenos (opcional)</p>
