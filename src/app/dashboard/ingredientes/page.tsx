@@ -237,7 +237,14 @@ export default function IngredientesPage() {
     }
 
     const precio_por_unidad = precioNum / cantidadNum;
-    const existente = ingredienteExistente(item.nombre);
+    const { data: ingredientesActuales } = await supabase
+      .from("ingredients")
+      .select("id, nombre")
+      .eq("user_id", user.id);
+    const existente =
+      (ingredientesActuales || []).find(
+        (guardado) => normalizarNombre(guardado.nombre) === normalizarNombre(item.nombre)
+      ) || ingredienteExistente(item.nombre);
 
     if (existente) {
       const cambios = {
