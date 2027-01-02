@@ -75,10 +75,26 @@ create table if not exists public.yield_tests (
   peso_inicial numeric(12,3) not null,
   peso_desperdicio numeric(12,3),
   peso_final numeric(12,3) not null,
+  peso_limpio numeric(12,3),
+  peso_cocido numeric(12,3),
+  peso_porcion numeric(12,3),
+  merma_aprovechable numeric(12,3),
+  uso_merma text,
   porcentaje_merma numeric(7,2),
   porcentaje_rendimiento numeric(7,2),
   notas text,
   fecha date default current_date,
+  created_at timestamptz default now()
+);
+
+create table if not exists public.merma_parts (
+  id uuid default gen_random_uuid() primary key,
+  yield_test_id uuid references public.yield_tests(id) on delete cascade not null,
+  user_id uuid references public.profiles(id) on delete cascade not null,
+  nombre text not null,
+  gramos numeric(12,3) not null,
+  se_usa boolean default true,
+  momento text default 'limpieza',
   created_at timestamptz default now()
 );
 
@@ -136,6 +152,8 @@ create index if not exists idx_ingredients_user on public.ingredients(user_id);
 create index if not exists idx_categorias_user on public.categorias(user_id);
 create index if not exists idx_proveedores_user on public.proveedores(user_id);
 create index if not exists idx_yield_tests_ingredient on public.yield_tests(ingredient_id);
+create index if not exists idx_merma_parts_yield_test on public.merma_parts(yield_test_id);
+create index if not exists idx_merma_parts_user on public.merma_parts(user_id);
 create index if not exists idx_recipes_user on public.recipes(user_id);
 create index if not exists idx_recipe_ingredients_recipe on public.recipe_ingredients(recipe_id);
 create index if not exists idx_categories_user on public.categories(user_id);
@@ -150,6 +168,7 @@ alter table public.ingredients enable row level security;
 alter table public.categorias enable row level security;
 alter table public.proveedores enable row level security;
 alter table public.yield_tests enable row level security;
+alter table public.merma_parts enable row level security;
 alter table public.recipes enable row level security;
 alter table public.recipe_ingredients enable row level security;
 alter table public.restaurant_config enable row level security;
@@ -181,6 +200,12 @@ create policy "Users can manage own proveedores" on public.proveedores
 
 create policy "Users can view own yield_tests" on public.yield_tests
   for all using (auth.uid() = user_id);
+
+create policy "Users can manage own merma_parts" on public.merma_parts
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 create policy "Users can view own recipes" on public.recipes
   for all using (auth.uid() = user_id);

@@ -41,6 +41,11 @@ export interface YieldTest {
   peso_inicial: number;
   peso_desperdicio?: number;
   peso_final: number;
+  peso_limpio?: number | null;
+  peso_cocido?: number | null;
+  peso_porcion?: number | null;
+  merma_aprovechable?: number | null;
+  uso_merma?: string | null;
   porcentaje_merma: number;
   porcentaje_rendimiento: number;
   notas?: string;

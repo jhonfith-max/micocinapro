@@ -2,26 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import FormularioPruebaRendimiento from "@/components/FormularioPruebaRendimiento";
 import { supabase } from "@/lib/supabase";
-
-type Ingredient = { id: string; nombre: string };
+import {
+  crearPrueba,
+  datosPruebaVacios,
+  DatosPrueba,
+  IngredientePrueba,
+  validarPrueba,
+} from "@/lib/rendimientos";
 
 export default function NuevaPruebaPage() {
   const router = useRouter();
-  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
-  const [ingredientId, setIngredientId] = useState("");
-  const [busqueda, setBusqueda] = useState("");
-  const [abierto, setAbierto] = useState(false);
-  const [nombrePrueba, setNombrePrueba] = useState("");
-  const [pesoCompra, setPesoCompra] = useState("");
-  const [pesoLimpio, setPesoLimpio] = useState("");
-  const [cocina, setCocina] = useState(false);
-  const [pesoCocido, setPesoCocido] = useState("");
-  const [mermaUtil, setMermaUtil] = useState(false);
-  const [nombreMerma, setNombreMerma] = useState("");
-  const [gramosMerma, setGramosMerma] = useState("");
+  const [ingredients, setIngredients] = useState<IngredientePrueba[]>([]);
+  const [datos, setDatos] = useState<DatosPrueba>(datosPruebaVacios);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [exito, setExito] = useState("");
 
   useEffect(() => {
     const load = async () => {
@@ -33,120 +30,64 @@ export default function NuevaPruebaPage() {
     load();
   }, []);
 
-  const filtrados = ingredients.filter((ing) => ing.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()));
-  const pesoFinal = cocina ? parseFloat(pesoCocido || "0") : parseFloat(pesoLimpio || "0");
-  const rendimiento = parseFloat(pesoCompra) > 0 ? Math.round((pesoFinal / parseFloat(pesoCompra)) * 100) : 0;
+  useEffect(() => {
+    if (!exito) return;
+    const timer = window.setTimeout(() => {
+      setExito("");
+      router.push("/dashboard/rendimientos");
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [exito, router]);
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validacion = validarPrueba(datos);
+    if (validacion) {
+      setError(validacion);
+      return;
+    }
+
     setLoading(true);
+    setError(null);
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user || !ingredientId) {
-      setError("Elige un producto de la lista.");
+    if (!user) {
+      setError("Inicia sesión para guardar la prueba.");
       setLoading(false);
       return;
     }
 
-    const { error: insertError } = await supabase.from("yield_tests").insert({
-      user_id: user.id,
-      ingredient_id: ingredientId,
-      tipo: cocina ? "coccion" : "limpieza",
-      peso_inicial: parseFloat(pesoCompra),
-      peso_final: pesoFinal,
-      porcentaje_rendimiento: rendimiento,
-      porcentaje_merma: 100 - rendimiento,
-      merma_aprovechable: mermaUtil ? parseFloat(gramosMerma || "0") : 0,
-      uso_merma: mermaUtil ? nombreMerma : null,
-      notas: nombrePrueba,
-    });
+    const resultado = await crearPrueba(user.id, datos);
+    if (resultado.error) {
+      setError(resultado.error);
+      setLoading(false);
+      return;
+    }
 
-    if (insertError) { setError(insertError.message); setLoading(false); return; }
-    router.push("/dashboard/rendimientos");
+    setExito("Prueba creada correctamente");
+    setLoading(false);
   };
 
   return (
-    <div className="max-w-xl">
-      <h1 className="text-2xl sm:text-3xl font-semibold mb-6">Nueva prueba</h1>
-      <form onSubmit={guardar} className="bg-white border border-[#E8E4DF] rounded-2xl p-5 sm:p-6 space-y-4">
-        <div>
-          <label className="block text-sm text-[#6B6560] mb-1">¿Qué producto pesas?</label>
-          <input
-            required
-            value={busqueda}
-            onFocus={() => setAbierto(true)}
-            onChange={(e) => {
-              setBusqueda(e.target.value);
-              setIngredientId("");
-              setAbierto(true);
-            }}
-            placeholder="Buscar producto"
-            className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl"
-          />
-          {abierto && (
-            <div className="border border-[#E8E4DF] rounded-xl mt-1 max-h-40 overflow-auto bg-white">
-              {filtrados.length === 0 ? (
-                <p className="px-3 py-2 text-sm text-[#6B6560]">No hay coincidencias</p>
-              ) : (
-                filtrados.map((ing) => (
-                  <button
-                    type="button"
-                    key={ing.id}
-                    onClick={() => {
-                      setIngredientId(ing.id);
-                      setBusqueda(ing.nombre);
-                      setAbierto(false);
-                    }}
-                    className="block w-full text-left px-3 py-2 hover:bg-[#F6F4F1] text-sm capitalize"
-                  >
-                    {ing.nombre}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
+    <div className="max-w-2xl">
+      {exito && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-semibold text-emerald-800 shadow-lg"
+        >
+          {exito}
         </div>
-        <div>
-          <label className="block text-sm text-[#6B6560] mb-1">Nombre de esta prueba</label>
-          <input required value={nombrePrueba} onChange={(e) => setNombrePrueba(e.target.value)} placeholder="Cruda, cocida, para carpaccio..." className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
-        </div>
-        <div>
-          <label className="block text-sm text-[#6B6560] mb-1">¿Cuántos gramos compraste?</label>
-          <input required type="number" value={pesoCompra} onChange={(e) => setPesoCompra(e.target.value)} placeholder="1000" className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
-        </div>
-        <div>
-          <label className="block text-sm text-[#6B6560] mb-1">¿Cuántos gramos quedan después de limpiar?</label>
-          <input required type="number" value={pesoLimpio} onChange={(e) => setPesoLimpio(e.target.value)} placeholder="700" className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
-        </div>
-        <div className="flex items-center gap-3">
-          <input type="checkbox" id="cocina" checked={cocina} onChange={(e) => setCocina(e.target.checked)} />
-          <label htmlFor="cocina" className="text-sm">¿Lo cocinas antes de usar?</label>
-        </div>
-        {cocina && (
-          <div>
-            <label className="block text-sm text-[#6B6560] mb-1">¿Cuántos gramos quedan después de cocinar?</label>
-            <input required type="number" value={pesoCocido} onChange={(e) => setPesoCocido(e.target.value)} placeholder="600" className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
-          </div>
-        )}
-        <div className="flex items-center gap-3">
-          <input type="checkbox" id="merma" checked={mermaUtil} onChange={(e) => setMermaUtil(e.target.checked)} />
-          <label htmlFor="merma" className="text-sm">¿Hay merma útil? (hueso, piel, etc.)</label>
-        </div>
-        {mermaUtil && (
-          <>
-            <div>
-              <label className="block text-sm text-[#6B6560] mb-1">Nombre de la merma</label>
-              <input required value={nombreMerma} onChange={(e) => setNombreMerma(e.target.value)} placeholder="Hueso de res" className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
-            </div>
-            <div>
-              <label className="block text-sm text-[#6B6560] mb-1">¿Cuántos gramos de merma útil?</label>
-              <input required type="number" value={gramosMerma} onChange={(e) => setGramosMerma(e.target.value)} placeholder="150" className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
-            </div>
-          </>
-        )}
-        {rendimiento > 0 && <p className="text-sm">Queda el <span className="font-semibold">{rendimiento}%</span></p>}
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button disabled={loading} className="w-full sm:w-auto px-6 py-3.5 bg-[#C45C26] text-white hover:bg-[#A34B1E] rounded-xl">{loading ? "Guardando..." : "Guardar"}</button>
-      </form>
+      )}
+      <h1 className="text-2xl sm:text-3xl font-semibold">Nueva prueba de rendimiento</h1>
+      <p className="text-[#6B6560] text-sm mt-1 mb-6">Descubre cuánto de lo que compras realmente llega al plato.</p>
+      <FormularioPruebaRendimiento
+        ingredients={ingredients}
+        datos={datos}
+        onChange={setDatos}
+        onSubmit={guardar}
+        loading={loading || !!exito}
+        error={error}
+        textoBoton="Guardar prueba"
+      />
     </div>
   );
 }
