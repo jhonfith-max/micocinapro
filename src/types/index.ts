@@ -27,6 +27,10 @@ export interface Ingredient {
   tiene_rendimiento_limpieza: boolean;
   tiene_rendimiento_coccion: boolean;
   notas?: string;
+  categoria?: string | null;
+  proveedor?: string | null;
+  alergenos?: string | null;
+  precio_anterior?: number | null;
   updated_at: string;
 }
 

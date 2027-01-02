@@ -13,9 +13,18 @@ type Ingredient = {
   cantidad_compra: number;
   precio_por_unidad: number;
   categoria?: string | null;
+  proveedor?: string | null;
+  alergenos?: string | null;
+  precio_anterior?: number | null;
 };
 
-type Pestana = "catalogo" | "mis";
+type Pestana = "catalogo" | "mis" | "categorias";
+
+type ExtraLocal = {
+  proveedor?: string;
+  alergenos?: string;
+  precio_anterior?: number | null;
+};
 
 const EMOJIS: Record<string, string> = {
   Carnes: "🥩",
@@ -38,7 +47,21 @@ const CATEGORIAS_USUARIO = [
 ];
 
 const CATEGORIA_LOCAL_KEY = "micocinapro-categorias-ingredientes";
+const CATEGORIAS_PROPIAS_KEY = "micocinapro-categorias-propias";
+const EXTRA_LOCAL_KEY = "micocinapro-ingredientes-extra";
 const CREAR_CATEGORIA = "__crear_categoria__";
+
+const ALERGENOS_BASE = [
+  "Gluten",
+  "Lácteos",
+  "Huevo",
+  "Frutos secos",
+  "Soya",
+  "Pescado",
+  "Mariscos",
+  "Sésamo",
+  "Sulfitos",
+];
 
 const UNIDADES = [
   "kg",
@@ -52,6 +75,8 @@ const UNIDADES = [
 
 const BOTON_PRINCIPAL =
   "bg-[#C45C26] text-white hover:bg-[#A34B1E] transition-colors";
+
+const CAMPOS_NUEVOS = ["categoria", "proveedor", "alergenos", "precio_anterior"] as const;
 
 export default function IngredientesPage() {
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
@@ -68,9 +93,15 @@ export default function IngredientesPage() {
   const [indicador, setIndicador] = useState({ left: 0, width: 0 });
   const [confirmarDuplicadoNuevo, setConfirmarDuplicadoNuevo] = useState(false);
   const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+  const [categoriasPropias, setCategoriasPropias] = useState<string[]>([]);
+  const [editandoCategoria, setEditandoCategoria] = useState<string | null>(null);
+  const [nombreCategoriaEdit, setNombreCategoriaEdit] = useState("");
+  const [eliminandoCategoria, setEliminandoCategoria] = useState<string | null>(null);
+  const [nuevaCategoriaTab, setNuevaCategoriaTab] = useState("");
 
   const catalogoTabRef = useRef<HTMLButtonElement>(null);
   const misTabRef = useRef<HTMLButtonElement>(null);
+  const categoriasTabRef = useRef<HTMLButtonElement>(null);
   const buscadorRef = useRef<HTMLInputElement>(null);
   const primeraPestana = useRef(true);
 
@@ -84,11 +115,15 @@ export default function IngredientesPage() {
   const [cantidadNuevo, setCantidadNuevo] = useState("1");
   const [categoriaNuevo, setCategoriaNuevo] = useState("Otros");
   const [nombreCategoriaNueva, setNombreCategoriaNueva] = useState("");
+  const [proveedorNuevo, setProveedorNuevo] = useState("");
+  const [alergenosNuevo, setAlergenosNuevo] = useState<string[]>([]);
 
   const [precioGuardado, setPrecioGuardado] = useState("");
   const [cantidadGuardado, setCantidadGuardado] = useState("1");
   const [unidadGuardado, setUnidadGuardado] = useState("kg");
   const [categoriaGuardado, setCategoriaGuardado] = useState("Otros");
+  const [proveedorGuardado, setProveedorGuardado] = useState("");
+  const [alergenosGuardado, setAlergenosGuardado] = useState<string[]>([]);
 
   useEffect(() => {
     fetchIngredients();
@@ -118,7 +153,12 @@ export default function IngredientesPage() {
 
   useLayoutEffect(() => {
     const actualizarIndicador = () => {
-      const activa = pestana === "catalogo" ? catalogoTabRef.current : misTabRef.current;
+      const activa =
+        pestana === "catalogo"
+          ? catalogoTabRef.current
+          : pestana === "mis"
+            ? misTabRef.current
+            : categoriasTabRef.current;
       if (!activa) return;
       setIndicador({
         left: activa.offsetLeft,
@@ -145,10 +185,17 @@ export default function IngredientesPage() {
         .eq("user_id", user.id)
         .order("nombre");
       if (fetchError) setError(fetchError.message);
-      else setIngredients((data || []).map((item) => ({
-        ...item,
-        categoria: resolverCategoria(item),
-      })));
+      else {
+        const extras = leerExtrasLocales();
+        setIngredients((data || []).map((item) => ({
+          ...item,
+          categoria: resolverCategoria(item),
+          proveedor: item.proveedor || extras[item.id]?.proveedor || "",
+          alergenos: item.alergenos || extras[item.id]?.alergenos || "",
+          precio_anterior: item.precio_anterior ?? extras[item.id]?.precio_anterior ?? null,
+        })));
+      }
+      await cargarCategoriasPropias(user.id);
     } catch (err) {
       setError("Error al cargar los ingredientes");
     } finally {
@@ -174,6 +221,33 @@ export default function IngredientesPage() {
     window.localStorage.setItem(CATEGORIA_LOCAL_KEY, JSON.stringify(actuales));
   };
 
+  const leerCategoriasPropiasLocales = (): string[] => {
+    try {
+      const valor = JSON.parse(window.localStorage.getItem(CATEGORIAS_PROPIAS_KEY) || "[]");
+      return Array.isArray(valor) ? valor.filter((item) => typeof item === "string") : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const guardarCategoriasPropiasLocales = (lista: string[]) => {
+    window.localStorage.setItem(CATEGORIAS_PROPIAS_KEY, JSON.stringify(lista));
+  };
+
+  const leerExtrasLocales = (): Record<string, ExtraLocal> => {
+    try {
+      return JSON.parse(window.localStorage.getItem(EXTRA_LOCAL_KEY) || "{}");
+    } catch {
+      return {};
+    }
+  };
+
+  const guardarExtrasLocales = (id: string, extra: ExtraLocal) => {
+    const actuales = leerExtrasLocales();
+    actuales[id] = { ...actuales[id], ...extra };
+    window.localStorage.setItem(EXTRA_LOCAL_KEY, JSON.stringify(actuales));
+  };
+
   const normalizarCategoria = (valor?: string | null) => {
     const limpia = valor?.trim();
     if (!limpia || limpia === CREAR_CATEGORIA) return "";
@@ -188,11 +262,23 @@ export default function IngredientesPage() {
     return "Otros";
   };
 
+  const parseAlergenos = (valor?: string | null) =>
+    (valor || "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+  const serializarAlergenos = (lista: string[]) => lista.join(", ");
+
+  const toggleAlergeno = (lista: string[], alergeno: string) =>
+    lista.includes(alergeno) ? lista.filter((item) => item !== alergeno) : [...lista, alergeno];
+
   const categoriasPersonalizadas = Array.from(
     new Set(
-      ingredients
-        .map((item) => resolverCategoria(item))
-        .filter((categoria) => !CATEGORIAS_USUARIO.includes(categoria))
+      [
+        ...categoriasPropias,
+        ...ingredients.map((item) => resolverCategoria(item)),
+      ].filter((categoria) => categoria && !CATEGORIAS_USUARIO.includes(categoria))
     )
   ).sort((a, b) => a.localeCompare(b, "es"));
 
@@ -204,8 +290,14 @@ export default function IngredientesPage() {
   const ingredienteExistente = (nombre: string) =>
     ingredients.find((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre));
 
-  const esErrorDeCategoria = (message?: string) =>
-    !!message && /categoria/i.test(message);
+  const esErrorDeColumnaNueva = (message?: string) =>
+    !!message && /categoria|proveedor|alergenos|precio_anterior|ingredient_categories/i.test(message);
+
+  const sinColumnasNuevas = <T extends Record<string, unknown>>(payload: T) => {
+    const copia = { ...payload };
+    for (const campo of CAMPOS_NUEVOS) delete copia[campo];
+    return copia;
+  };
 
   const mostrarExito = (mensaje: string) => {
     setAdvertencia("");
@@ -215,6 +307,41 @@ export default function IngredientesPage() {
   const cambiarPestana = (nueva: Pestana) => {
     if (nueva === pestana) return;
     setPestana(nueva);
+  };
+
+  const cargarCategoriasPropias = async (userId: string) => {
+    const { data, error: fetchError } = await supabase
+      .from("ingredient_categories")
+      .select("nombre")
+      .eq("user_id", userId)
+      .order("nombre");
+
+    if (fetchError) {
+      setCategoriasPropias(leerCategoriasPropiasLocales());
+      return;
+    }
+
+    const nombres = (data || []).map((item) => item.nombre).filter(Boolean);
+    setCategoriasPropias(nombres);
+    guardarCategoriasPropiasLocales(nombres);
+  };
+
+  const persistirCategoriaPropia = async (userId: string, nombre: string) => {
+    const limpia = normalizarCategoria(nombre);
+    if (!limpia || CATEGORIAS_USUARIO.includes(limpia)) return;
+
+    const { error: insertError } = await supabase
+      .from("ingredient_categories")
+      .insert({ user_id: userId, nombre: limpia });
+
+    if (insertError && !/duplicate|unique/i.test(insertError.message)) {
+      const locales = Array.from(new Set([...leerCategoriasPropiasLocales(), limpia]));
+      guardarCategoriasPropiasLocales(locales);
+      setCategoriasPropias(locales);
+      return;
+    }
+
+    await cargarCategoriasPropias(userId);
   };
 
   const iniciarEdicion = (item: CatalogoItem) => {
@@ -239,7 +366,7 @@ export default function IngredientesPage() {
     const precio_por_unidad = precioNum / cantidadNum;
     const { data: ingredientesActuales } = await supabase
       .from("ingredients")
-      .select("id, nombre")
+      .select("id, nombre, precio_compra")
       .eq("user_id", user.id);
     const existente =
       (ingredientesActuales || []).find(
@@ -247,18 +374,34 @@ export default function IngredientesPage() {
       ) || ingredienteExistente(item.nombre);
 
     if (existente) {
-      const cambios = {
+      const precioAnterior = Number(existente.precio_compra);
+      const cambios: Record<string, unknown> = {
         precio_compra: precioNum,
         cantidad_compra: cantidadNum,
         unidad_compra: unidadEdit,
         precio_por_unidad,
       };
+      if (!Number.isNaN(precioAnterior) && precioAnterior !== precioNum) {
+        cambios.precio_anterior = precioAnterior;
+      }
 
-      const { error: updateError } = await supabase
+      let { error: updateError } = await supabase
         .from("ingredients")
         .update(cambios)
         .eq("id", existente.id)
         .eq("user_id", user.id);
+
+      if (updateError && esErrorDeColumnaNueva(updateError.message)) {
+        const retry = await supabase
+          .from("ingredients")
+          .update(sinColumnasNuevas(cambios))
+          .eq("id", existente.id)
+          .eq("user_id", user.id);
+        updateError = retry.error;
+        if (!updateError && cambios.precio_anterior != null) {
+          guardarExtrasLocales(existente.id, { precio_anterior: Number(cambios.precio_anterior) });
+        }
+      }
 
       if (updateError) {
         setError(updateError.message);
@@ -288,9 +431,8 @@ export default function IngredientesPage() {
       .select("id")
       .single();
 
-    if (insertError && esErrorDeCategoria(insertError.message)) {
-      const { categoria: _categoria, ...sinCategoria } = payload;
-      const retry = await supabase.from("ingredients").insert(sinCategoria).select("id").single();
+    if (insertError && esErrorDeColumnaNueva(insertError.message)) {
+      const retry = await supabase.from("ingredients").insert(sinColumnasNuevas(payload)).select("id").single();
       insertado = retry.data;
       insertError = retry.error;
     }
@@ -335,6 +477,7 @@ export default function IngredientesPage() {
       categoriaNuevo === CREAR_CATEGORIA
         ? nombreCategoriaNueva.trim()
         : normalizarCategoria(categoriaNuevo) || "Otros";
+    const alergenosTexto = serializarAlergenos(alergenosNuevo);
     const payload = {
       user_id: user.id,
       nombre: nombreNuevo.trim(),
@@ -343,6 +486,8 @@ export default function IngredientesPage() {
       cantidad_compra: cantidadNum,
       precio_por_unidad,
       categoria: categoriaNueva,
+      proveedor: proveedorNuevo.trim() || null,
+      alergenos: alergenosTexto || null,
     };
 
     let { data: insertado, error: insertError } = await supabase
@@ -351,9 +496,8 @@ export default function IngredientesPage() {
       .select("id")
       .single();
 
-    if (insertError && esErrorDeCategoria(insertError.message)) {
-      const { categoria: _categoria, ...sinCategoria } = payload;
-      const retry = await supabase.from("ingredients").insert(sinCategoria).select("id").single();
+    if (insertError && esErrorDeColumnaNueva(insertError.message)) {
+      const retry = await supabase.from("ingredients").insert(sinColumnasNuevas(payload)).select("id").single();
       insertado = retry.data;
       insertError = retry.error;
     }
@@ -361,13 +505,22 @@ export default function IngredientesPage() {
     if (insertError) {
       setError(insertError.message);
     } else {
-      if (insertado?.id) guardarCategoriaLocal(insertado.id, categoriaNueva);
+      if (insertado?.id) {
+        guardarCategoriaLocal(insertado.id, categoriaNueva);
+        guardarExtrasLocales(insertado.id, {
+          proveedor: proveedorNuevo.trim(),
+          alergenos: alergenosTexto,
+        });
+      }
+      await persistirCategoriaPropia(user.id, categoriaNueva);
       setMostrarFormularioNuevo(false);
       setNombreNuevo("");
       setPrecioNuevo("");
       setCantidadNuevo("1");
       setCategoriaNuevo("Otros");
       setNombreCategoriaNueva("");
+      setProveedorNuevo("");
+      setAlergenosNuevo([]);
       setConfirmarDuplicadoNuevo(false);
       setError(null);
       mostrarExito("Producto agregado correctamente");
@@ -382,6 +535,8 @@ export default function IngredientesPage() {
     setCantidadGuardado(String(item.cantidad_compra ?? 1));
     setUnidadGuardado(item.unidad_compra || "kg");
     setCategoriaGuardado(resolverCategoria(item));
+    setProveedorGuardado(item.proveedor || "");
+    setAlergenosGuardado(parseAlergenos(item.alergenos));
     setEliminandoId(null);
   };
 
@@ -396,13 +551,20 @@ export default function IngredientesPage() {
       return;
     }
 
-    const cambios = {
+    const alergenosTexto = serializarAlergenos(alergenosGuardado);
+    const cambios: Record<string, unknown> = {
       precio_compra: precioNum,
       cantidad_compra: cantidadNum,
       unidad_compra: unidadGuardado,
       precio_por_unidad: precioNum / cantidadNum,
       categoria: categoriaGuardado,
+      proveedor: proveedorGuardado.trim() || null,
+      alergenos: alergenosTexto || null,
     };
+
+    if (Number(item.precio_compra) !== precioNum) {
+      cambios.precio_anterior = Number(item.precio_compra);
+    }
 
     let { error: updateError } = await supabase
       .from("ingredients")
@@ -410,11 +572,10 @@ export default function IngredientesPage() {
       .eq("id", item.id)
       .eq("user_id", user.id);
 
-    if (updateError && esErrorDeCategoria(updateError.message)) {
-      const { categoria: _categoria, ...sinCategoria } = cambios;
+    if (updateError && esErrorDeColumnaNueva(updateError.message)) {
       const retry = await supabase
         .from("ingredients")
-        .update(sinCategoria)
+        .update(sinColumnasNuevas(cambios))
         .eq("id", item.id)
         .eq("user_id", user.id);
       updateError = retry.error;
@@ -424,8 +585,15 @@ export default function IngredientesPage() {
       setError(updateError.message);
     } else {
       guardarCategoriaLocal(item.id, categoriaGuardado);
+      guardarExtrasLocales(item.id, {
+        proveedor: proveedorGuardado.trim(),
+        alergenos: alergenosTexto,
+        precio_anterior: cambios.precio_anterior != null ? Number(cambios.precio_anterior) : item.precio_anterior ?? null,
+      });
+      await persistirCategoriaPropia(user.id, categoriaGuardado);
       setEditandoGuardado(null);
       setError(null);
+      mostrarExito("Producto actualizado correctamente");
       fetchIngredients();
     }
   };
@@ -456,6 +624,126 @@ export default function IngredientesPage() {
     setError(null);
   };
 
+  const crearCategoriaDesdeTab = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const nombre = nuevaCategoriaTab.trim();
+    if (!nombre) {
+      setError("Escribe el nombre de la categoría");
+      return;
+    }
+    if (categoriasDisponibles.some((categoria) => normalizarNombre(categoria) === normalizarNombre(nombre))) {
+      setError("Esa categoría ya existe");
+      return;
+    }
+
+    await persistirCategoriaPropia(user.id, nombre);
+    setNuevaCategoriaTab("");
+    setError(null);
+    mostrarExito("Categoría creada");
+  };
+
+  const iniciarEdicionCategoria = (nombre: string) => {
+    setEditandoCategoria(nombre);
+    setNombreCategoriaEdit(nombre);
+    setEliminandoCategoria(null);
+  };
+
+  const guardarNombreCategoria = async (anterior: string) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const nuevo = nombreCategoriaEdit.trim();
+    if (!nuevo) {
+      setError("Escribe el nombre de la categoría");
+      return;
+    }
+    if (CATEGORIAS_USUARIO.includes(nuevo)) {
+      setError("Ese nombre está reservado para una categoría fija");
+      return;
+    }
+    if (
+      categoriasDisponibles.some(
+        (categoria) => categoria !== anterior && normalizarNombre(categoria) === normalizarNombre(nuevo)
+      )
+    ) {
+      setError("Esa categoría ya existe");
+      return;
+    }
+
+    const afectados = ingredients.filter((item) => resolverCategoria(item) === anterior);
+    for (const item of afectados) {
+      let { error: updateError } = await supabase
+        .from("ingredients")
+        .update({ categoria: nuevo })
+        .eq("id", item.id)
+        .eq("user_id", user.id);
+      if (updateError && esErrorDeColumnaNueva(updateError.message)) updateError = null;
+      if (updateError) {
+        setError(updateError.message);
+        return;
+      }
+      guardarCategoriaLocal(item.id, nuevo);
+    }
+
+    const { error: renameError } = await supabase
+      .from("ingredient_categories")
+      .update({ nombre: nuevo })
+      .eq("user_id", user.id)
+      .eq("nombre", anterior);
+
+    if (renameError) {
+      const locales = leerCategoriasPropiasLocales().map((categoria) =>
+        categoria === anterior ? nuevo : categoria
+      );
+      if (!locales.includes(nuevo)) locales.push(nuevo);
+      guardarCategoriasPropiasLocales(locales);
+      setCategoriasPropias(locales);
+    }
+
+    setEditandoCategoria(null);
+    setNombreCategoriaEdit("");
+    setError(null);
+    mostrarExito("Categoría actualizada");
+    fetchIngredients();
+  };
+
+  const eliminarCategoriaPropia = async (nombre: string) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const afectados = ingredients.filter((item) => resolverCategoria(item) === nombre);
+    for (const item of afectados) {
+      let { error: updateError } = await supabase
+        .from("ingredients")
+        .update({ categoria: "Otros" })
+        .eq("id", item.id)
+        .eq("user_id", user.id);
+      if (updateError && esErrorDeColumnaNueva(updateError.message)) updateError = null;
+      if (updateError) {
+        setError(updateError.message);
+        return;
+      }
+      guardarCategoriaLocal(item.id, "Otros");
+    }
+
+    await supabase
+      .from("ingredient_categories")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("nombre", nombre);
+
+    const locales = leerCategoriasPropiasLocales().filter((categoria) => categoria !== nombre);
+    guardarCategoriasPropiasLocales(locales);
+    setCategoriasPropias((prev) => prev.filter((categoria) => categoria !== nombre));
+    setEliminandoCategoria(null);
+    setError(null);
+    mostrarExito("Categoría eliminada. Los ingredientes pasaron a Otros");
+    fetchIngredients();
+  };
+
   const precioPorUnidadMenor = (precio: number, unidad: string) => {
     const u = unidad.toLowerCase();
     if (u === "kg") return formatCOP(precio / 1000) + "/g";
@@ -477,6 +765,10 @@ export default function IngredientesPage() {
     item.nombre.toLowerCase().includes(busqueda.toLowerCase())
   );
 
+  const categoriasFiltradas = categoriasDisponibles.filter((categoria) =>
+    categoria.toLowerCase().includes(busqueda.toLowerCase())
+  );
+
   const clasePestana = (activa: boolean) =>
     `relative z-10 shrink-0 px-1 pb-3 text-sm font-medium transition-colors duration-200 ${
       activa
@@ -484,8 +776,36 @@ export default function IngredientesPage() {
         : "text-gray-500 hover:text-gray-700"
     }`;
 
+  const camposAlergenos = (
+    seleccionados: string[],
+    onChange: (lista: string[]) => void
+  ) => (
+    <div>
+      <p className="mb-2 text-xs text-gray-600">Alérgenos (opcional)</p>
+      <div className="flex flex-wrap gap-2">
+        {ALERGENOS_BASE.map((alergeno) => {
+          const activo = seleccionados.includes(alergeno);
+          return (
+            <button
+              key={alergeno}
+              type="button"
+              onClick={() => onChange(toggleAlergeno(seleccionados, alergeno))}
+              className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                activo
+                  ? "border-[#C45C26] bg-[#C45C26]/10 text-[#C45C26]"
+                  : "border-gray-200 bg-white text-gray-600 hover:border-[#C45C26]/40"
+              }`}
+            >
+              {alergeno}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   const camposEdicionGuardado = (item: Ingredient) => (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <div>
         <label className="block text-xs text-gray-600 mb-1">¿Cuánto te cuesta?</label>
         <input
@@ -494,6 +814,11 @@ export default function IngredientesPage() {
           onChange={(e) => setPrecioGuardado(e.target.value)}
           className="w-full px-3 py-2 border rounded-lg text-sm"
         />
+        {item.precio_anterior != null && Number(item.precio_anterior) > 0 && (
+          <p className="mt-1 text-xs text-gray-500">
+            Precio anterior: {formatCOP(Number(item.precio_anterior))}
+          </p>
+        )}
       </div>
       <div>
         <label className="block text-xs text-gray-600 mb-1">¿Cuánto compras?</label>
@@ -528,6 +853,16 @@ export default function IngredientesPage() {
           ))}
         </select>
       </div>
+      <div>
+        <label className="block text-xs text-gray-600 mb-1">Proveedor (opcional)</label>
+        <input
+          value={proveedorGuardado}
+          onChange={(e) => setProveedorGuardado(e.target.value)}
+          placeholder="Nombre del proveedor"
+          className="w-full px-3 py-2 border rounded-lg text-sm"
+        />
+      </div>
+      {camposAlergenos(alergenosGuardado, setAlergenosGuardado)}
       <p className="text-xs text-gray-500">
         Precio unitario: {precioGuardadoPorUnidadMenor({
           ...item,
@@ -582,6 +917,8 @@ export default function IngredientesPage() {
               setMostrarFormularioNuevo(true);
               setCategoriaNuevo("Otros");
               setNombreCategoriaNueva("");
+              setProveedorNuevo("");
+              setAlergenosNuevo([]);
               setConfirmarDuplicadoNuevo(false);
               setAdvertencia("");
             }}
@@ -638,6 +975,15 @@ export default function IngredientesPage() {
                 )}
               </div>
               <div>
+                <label className="block text-xs mb-1 text-gray-600">Proveedor (opcional)</label>
+                <input
+                  value={proveedorNuevo}
+                  onChange={(e) => setProveedorNuevo(e.target.value)}
+                  placeholder="Nombre del proveedor"
+                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                />
+              </div>
+              <div>
                 <label className="block text-xs mb-1 text-gray-600">¿Cuánto te cuesta?</label>
                 <input type="number" value={precioNuevo} onChange={(e) => setPrecioNuevo(e.target.value)} required className="w-full px-3 py-2 border rounded-lg text-sm" />
               </div>
@@ -645,6 +991,9 @@ export default function IngredientesPage() {
                 <label className="block text-xs mb-1 text-gray-600">¿Cuánto compras?</label>
                 <input type="number" value={cantidadNuevo} onChange={(e) => setCantidadNuevo(e.target.value)} required className="w-full px-3 py-2 border rounded-lg text-sm" />
               </div>
+            </div>
+            <div className="mt-3">
+              {camposAlergenos(alergenosNuevo, setAlergenosNuevo)}
             </div>
             {yaLoTiene(nombreNuevo) && (
               <p className="mt-3 text-xs font-medium text-amber-700">Ya lo tienes</p>
@@ -659,6 +1008,8 @@ export default function IngredientesPage() {
                   setMostrarFormularioNuevo(false);
                   setCategoriaNuevo("Otros");
                   setNombreCategoriaNueva("");
+                  setProveedorNuevo("");
+                  setAlergenosNuevo([]);
                   setConfirmarDuplicadoNuevo(false);
                   setAdvertencia("");
                 }}
@@ -677,7 +1028,13 @@ export default function IngredientesPage() {
           type="text"
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
-          placeholder={pestana === "mis" ? "Buscar en mis ingredientes..." : "Buscar producto..."}
+          placeholder={
+            pestana === "mis"
+              ? "Buscar en mis ingredientes..."
+              : pestana === "categorias"
+                ? "Buscar categoría..."
+                : "Buscar producto..."
+          }
           className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#C45C26]/30 outline-none"
         />
       </div>
@@ -703,6 +1060,16 @@ export default function IngredientesPage() {
             className={clasePestana(pestana === "mis")}
           >
             Mis ingredientes · {ingredients.length}
+          </button>
+          <button
+            ref={categoriasTabRef}
+            type="button"
+            role="tab"
+            aria-selected={pestana === "categorias"}
+            onClick={() => cambiarPestana("categorias")}
+            className={clasePestana(pestana === "categorias")}
+          >
+            Categorías
           </button>
           <span
             aria-hidden="true"
@@ -819,7 +1186,7 @@ export default function IngredientesPage() {
               );
             })}
           </div>
-        ) : (
+        ) : pestana === "mis" ? (
           <div role="tabpanel">
             {loading ? (
               <p className="text-sm text-gray-500">Cargando...</p>
@@ -872,6 +1239,12 @@ export default function IngredientesPage() {
                                   <p className="mt-1 text-sm text-gray-600">{formatCOP(item.precio_compra)}</p>
                                   <p className="text-sm text-gray-600">{item.cantidad_compra} {item.unidad_compra}</p>
                                   <p className="mt-1 text-xs text-[#C45C26]">Precio unitario: {precioGuardadoPorUnidadMenor(item)}</p>
+                                  {item.proveedor && (
+                                    <p className="mt-1 text-xs text-gray-500">Proveedor: {item.proveedor}</p>
+                                  )}
+                                  {item.alergenos && (
+                                    <p className="mt-1 text-xs text-gray-500">Alérgenos: {item.alergenos}</p>
+                                  )}
                                 </div>
                                 <div className="flex flex-wrap gap-3">
                                   <button
@@ -892,6 +1265,131 @@ export default function IngredientesPage() {
                           </div>
                         ))}
                       </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div role="tabpanel" className="space-y-5">
+            <form onSubmit={crearCategoriaDesdeTab} className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+              <h2 className="font-semibold">Nueva categoría</h2>
+              <p className="mt-1 text-sm text-gray-500">Crea una categoría propia para organizar tus ingredientes.</p>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={nuevaCategoriaTab}
+                  onChange={(e) => setNuevaCategoriaTab(e.target.value)}
+                  placeholder="Ej. Especias"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                />
+                <button type="submit" className={`px-4 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}>
+                  Crear
+                </button>
+              </div>
+            </form>
+
+            {categoriasFiltradas.length === 0 ? (
+              <p className="text-sm text-gray-500">No hay categorías con ese nombre.</p>
+            ) : (
+              <div className="space-y-3">
+                {categoriasFiltradas.map((categoria) => {
+                  const fija = CATEGORIAS_USUARIO.includes(categoria);
+                  const cantidad = ingredients.filter((item) => resolverCategoria(item) === categoria).length;
+                  return (
+                    <div key={categoria} className="rounded-2xl border border-gray-200 bg-white p-4">
+                      {editandoCategoria === categoria ? (
+                        <div className="space-y-3">
+                          <label className="block text-xs text-gray-600">Nombre de la categoría</label>
+                          <input
+                            value={nombreCategoriaEdit}
+                            onChange={(e) => setNombreCategoriaEdit(e.target.value)}
+                            className="w-full px-3 py-2 border rounded-lg text-sm"
+                          />
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              onClick={() => guardarNombreCategoria(categoria)}
+                              className={`px-3 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}
+                            >
+                              Guardar
+                            </button>
+                            <button
+                              onClick={() => {
+                                setEditandoCategoria(null);
+                                setNombreCategoriaEdit("");
+                              }}
+                              className="px-3 py-2 border text-sm rounded-lg"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : eliminandoCategoria === categoria ? (
+                        <>
+                          <p className="font-medium">{categoria}</p>
+                          <p className="mt-2 text-sm text-gray-700">
+                            ¿Eliminar esta categoría? Sus ingredientes pasarán a Otros.
+                          </p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <button
+                              onClick={() => eliminarCategoriaPropia(categoria)}
+                              className="px-3 py-2 text-sm rounded-lg bg-red-600 text-white"
+                            >
+                              Sí, eliminar
+                            </button>
+                            <button
+                              onClick={() => setEliminandoCategoria(null)}
+                              className="px-3 py-2 border text-sm rounded-lg"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex items-start gap-3">
+                            <span className="text-xl">{EMOJIS[categoria] || "📦"}</span>
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-medium">{categoria}</p>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                    fija
+                                      ? "bg-gray-100 text-gray-600"
+                                      : "bg-[#C45C26]/10 text-[#C45C26]"
+                                  }`}
+                                >
+                                  {fija ? "Fija" : "Propia"}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-sm text-gray-500">
+                                {cantidad} {cantidad === 1 ? "ingrediente" : "ingredientes"}
+                              </p>
+                            </div>
+                          </div>
+                          {fija ? (
+                            <p className="text-xs text-gray-400">No se puede editar ni eliminar</p>
+                          ) : (
+                            <div className="flex flex-wrap gap-3">
+                              <button
+                                onClick={() => iniciarEdicionCategoria(categoria)}
+                                className="text-sm font-medium text-[#C45C26] hover:underline"
+                              >
+                                Editar
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setEliminandoCategoria(categoria);
+                                  setEditandoCategoria(null);
+                                }}
+                                className="text-sm font-medium text-red-600 hover:underline"
+                              >
+                                Eliminar
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

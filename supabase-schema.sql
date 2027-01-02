@@ -37,8 +37,21 @@ create table if not exists public.ingredients (
   tiene_rendimiento_limpieza boolean default false,
   tiene_rendimiento_coccion boolean default false,
   notas text,
+  categoria text,
+  proveedor text,
+  alergenos text,
+  precio_anterior numeric(12,2),
   updated_at timestamptz default now(),
   created_at timestamptz default now()
+);
+
+-- Categorías propias de ingredientes
+create table if not exists public.ingredient_categories (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references public.profiles(id) on delete cascade not null,
+  nombre text not null,
+  created_at timestamptz default now(),
+  unique (user_id, nombre)
 );
 
 -- 4. Pruebas de rendimiento
@@ -108,6 +121,7 @@ create table if not exists public.restaurant_config (
 -- Índices para mejor rendimiento
 -- =====================================================
 create index if not exists idx_ingredients_user on public.ingredients(user_id);
+create index if not exists idx_ingredient_categories_user on public.ingredient_categories(user_id);
 create index if not exists idx_yield_tests_ingredient on public.yield_tests(ingredient_id);
 create index if not exists idx_recipes_user on public.recipes(user_id);
 create index if not exists idx_recipe_ingredients_recipe on public.recipe_ingredients(recipe_id);
@@ -120,6 +134,7 @@ create index if not exists idx_categories_user on public.categories(user_id);
 alter table public.profiles enable row level security;
 alter table public.categories enable row level security;
 alter table public.ingredients enable row level security;
+alter table public.ingredient_categories enable row level security;
 alter table public.yield_tests enable row level security;
 alter table public.recipes enable row level security;
 alter table public.recipe_ingredients enable row level security;
@@ -137,6 +152,12 @@ create policy "Users can view own categories" on public.categories
 
 create policy "Users can view own ingredients" on public.ingredients
   for all using (auth.uid() = user_id);
+
+create policy "Users can manage own ingredient categories" on public.ingredient_categories
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 create policy "Users can view own yield_tests" on public.yield_tests
   for all using (auth.uid() = user_id);

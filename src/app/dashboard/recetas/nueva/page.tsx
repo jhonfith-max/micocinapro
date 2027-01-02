@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { formatCOP } from "@/lib/utils";
+import { costoIngredienteEnReceta, formatCOP } from "@/lib/utils";
 import { AvisoPremium, leerPremium, LIMITE_RECETAS } from "@/components/AvisoPremium";
 
-type Ingredient = { id: string; nombre: string; precio_por_unidad: number; rendimiento?: number };
+type Ingredient = { id: string; nombre: string; precio_compra: number; cantidad_compra: number; unidad_compra: string; precio_por_unidad: number; rendimiento?: number };
 type PrepRecipe = { id: string; nombre: string; costo_porcion: number };
 type RecipeItem = { ingredient_id: string; nombre: string; cantidad: number; unidad: string; costo: number; tipo_uso: string };
 type PrepItem = { component_recipe_id: string; nombre: string; cantidad: number; costo: number };
@@ -49,7 +49,7 @@ export default function NuevaRecetaPage() {
         if ((count || 0) >= LIMITE_RECETAS) setBloqueado(true);
       }
       setRevisando(false);
-      const { data: ings } = await supabase.from("ingredients").select("id, nombre, precio_por_unidad").eq("user_id", user.id);
+      const { data: ings } = await supabase.from("ingredients").select("id, nombre, precio_compra, cantidad_compra, unidad_compra, precio_por_unidad").eq("user_id", user.id);
       const { data: yields } = await supabase.from("yield_tests").select("ingredient_id, porcentaje_rendimiento").eq("user_id", user.id);
       const yieldMap: Record<string, number> = {};
       yields?.forEach((y: any) => { if (y.ingredient_id && y.porcentaje_rendimiento) yieldMap[y.ingredient_id] = y.porcentaje_rendimiento; });
@@ -67,10 +67,8 @@ export default function NuevaRecetaPage() {
 
   const agregarIng = () => {
     if (!seleccionado || !cantidad) return;
-    const factor = unidad === "g" || unidad === "ml" ? 1000 : 1;
-    let precio = seleccionado.precio_por_unidad / factor;
-    if (tipoUso === "limpio" && seleccionado.rendimiento) precio = precio / (seleccionado.rendimiento / 100);
-    const costo = Number(cantidad) * precio;
+    let costo = costoIngredienteEnReceta(seleccionado, Number(cantidad), unidad);
+    if (tipoUso === "limpio" && seleccionado.rendimiento) costo = costo / (seleccionado.rendimiento / 100);
     setItems([...items, { ingredient_id: seleccionado.id, nombre: seleccionado.nombre, cantidad: Number(cantidad), unidad, costo, tipo_uso: tipoUso }]);
     setSeleccionado(null); setCantidad(""); setBusqueda(""); setTipoUso("crudo");
   };

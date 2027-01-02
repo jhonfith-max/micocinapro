@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { formatCOP } from "@/lib/utils";
+import { formatCOP, precioPorUnidadMenor } from "@/lib/utils";
 import { AvisoPremium, useDescargaPdf } from "@/components/AvisoPremium";
 
 type Ingredient = {
@@ -16,20 +16,7 @@ type Ingredient = {
 };
 
 function precioCocina(item: Ingredient) {
-  const unidad = (item.unidad_compra || "").toLowerCase();
-  if (unidad === "kg") {
-    return { precio: item.precio_por_unidad / 1000, unidad: "g" };
-  }
-  if (unidad === "g") {
-    return { precio: item.precio_por_unidad, unidad: "g" };
-  }
-  if (unidad === "litro" || unidad === "l") {
-    return { precio: item.precio_por_unidad / 1000, unidad: "ml" };
-  }
-  if (unidad === "ml") {
-    return { precio: item.precio_por_unidad, unidad: "ml" };
-  }
-  return { precio: item.precio_por_unidad, unidad: "unidad" };
+  return precioPorUnidadMenor(item.precio_compra, item.cantidad_compra, item.unidad_compra);
 }
 
 export default function ImprimirIngredientesPage() {

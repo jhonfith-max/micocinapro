@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { formatCOP } from "@/lib/utils";
+import { costoIngredienteEnReceta, formatCOP } from "@/lib/utils";
 
-type Ingredient = { id: string; nombre: string; precio_por_unidad: number; rendimiento?: number };
+type Ingredient = { id: string; nombre: string; precio_compra: number; cantidad_compra: number; unidad_compra: string; precio_por_unidad: number; rendimiento?: number };
 type PrepRecipe = { id: string; nombre: string; costo_porcion: number };
 type RecipeItem = { ingredient_id: string; nombre: string; cantidad: number; unidad: string; costo: number; tipo_uso: string };
 type PrepItem = { component_recipe_id: string; nombre: string; cantidad: number; costo: number };
@@ -36,11 +36,12 @@ export default function EditarRecetaPage() {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const { data: ings } = await supabase.from("ingredients").select("id, nombre, precio_por_unidad").eq("user_id", user.id);
+      const { data: ings } = await supabase.from("ingredients").select("id, nombre, precio_compra, cantidad_compra, unidad_compra, precio_por_unidad").eq("user_id", user.id);
       const { data: yields } = await supabase.from("yield_tests").select("ingredient_id, porcentaje_rendimiento").eq("user_id", user.id);
       const yieldMap: Record<string, number> = {};
       yields?.forEach((y: any) => { yieldMap[y.ingredient_id] = y.porcentaje_rendimiento; });
-      setIngredients((ings || []).map((i: any) => ({ ...i, rendimiento: yieldMap[i.id] })));
+      const ingredientesCargados = (ings || []).map((i: any) => ({ ...i, rendimiento: yieldMap[i.id] }));
+      setIngredients(ingredientesCargados);
       const { data: pr } = await supabase.from("recipes").select("id, nombre, costo_porcion").eq("user_id", user.id).eq("es_preparacion", true);
       setPreps(pr || []);
       const { data: rec } = await supabase.from("recipes").select("*").eq("id", id).single();
@@ -52,9 +53,15 @@ export default function EditarRecetaPage() {
       }
       const { data: recIngs } = await supabase.from("recipe_ingredients").select("ingredient_id, cantidad, unidad, costo, tipo_uso, ingredients(nombre)").eq("recipe_id", id);
       if (recIngs) {
-        setItems(recIngs.map((r: any) => ({
-          ingredient_id: r.ingredient_id, nombre: r.ingredients?.nombre || "", cantidad: r.cantidad, unidad: r.unidad, costo: r.costo, tipo_uso: r.tipo_uso || "crudo",
-        })));
+        const porId = Object.fromEntries(ingredientesCargados.map((i) => [i.id, i]));
+        setItems(recIngs.map((r: any) => {
+          const ing = porId[r.ingredient_id];
+          let costo = ing ? costoIngredienteEnReceta(ing, Number(r.cantidad), r.unidad) : Number(r.costo) || 0;
+          if ((r.tipo_uso || "crudo") === "limpio" && ing?.rendimiento) costo = costo / (ing.rendimiento / 100);
+          return {
+            ingredient_id: r.ingredient_id, nombre: r.ingredients?.nombre || "", cantidad: r.cantidad, unidad: r.unidad, costo, tipo_uso: r.tipo_uso || "crudo",
+          };
+        }));
       }
       const { data: recPreps } = await supabase.from("recipe_components").select("component_recipe_id, cantidad, costo, recipes(nombre)").eq("recipe_id", id);
       if (recPreps) {
@@ -73,10 +80,8 @@ export default function EditarRecetaPage() {
 
   const agregarIng = () => {
     if (!seleccionado || !cantidad) return;
-    const factor = unidad === "g" || unidad === "ml" ? 1000 : 1;
-    let precio = seleccionado.precio_por_unidad / factor;
-    if (tipoUso === "limpio" && seleccionado.rendimiento) precio = precio / (seleccionado.rendimiento / 100);
-    const costo = Number(cantidad) * precio;
+    let costo = costoIngredienteEnReceta(seleccionado, Number(cantidad), unidad);
+    if (tipoUso === "limpio" && seleccionado.rendimiento) costo = costo / (seleccionado.rendimiento / 100);
     setItems([...items, { ingredient_id: seleccionado.id, nombre: seleccionado.nombre, cantidad: Number(cantidad), unidad, costo, tipo_uso: tipoUso }]);
     setSeleccionado(null); setCantidad(""); setBusqueda(""); setTipoUso("crudo");
   };

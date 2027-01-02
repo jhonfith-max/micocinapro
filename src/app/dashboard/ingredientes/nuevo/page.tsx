@@ -4,12 +4,26 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
+const ALERGENOS_BASE = [
+  "Gluten",
+  "Lácteos",
+  "Huevo",
+  "Frutos secos",
+  "Soya",
+  "Pescado",
+  "Mariscos",
+  "Sésamo",
+  "Sulfitos",
+];
+
 export default function NuevoIngredientePage() {
   const router = useRouter();
   const [nombre, setNombre] = useState("");
   const [unidad, setUnidad] = useState("kg");
   const [cantidad, setCantidad] = useState("1");
   const [precio, setPrecio] = useState("");
+  const [proveedor, setProveedor] = useState("");
+  const [alergenos, setAlergenos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,14 +34,22 @@ export default function NuevoIngredientePage() {
     if (!user) return;
     const qty = parseFloat(cantidad) || 1;
     const price = parseFloat(precio) || 0;
-    const { error: insertError } = await supabase.from("ingredients").insert({
+    const payload = {
       user_id: user.id,
       nombre: nombre.trim().toLowerCase(),
       unidad_compra: unidad,
       cantidad_compra: qty,
       precio_compra: price,
-      precio_por_unidad: Math.round(price / qty),
-    });
+      precio_por_unidad: price / qty,
+      proveedor: proveedor.trim() || null,
+      alergenos: alergenos.join(", ") || null,
+    };
+    let { error: insertError } = await supabase.from("ingredients").insert(payload);
+    if (insertError && /proveedor|alergenos/i.test(insertError.message)) {
+      const { proveedor: _p, alergenos: _a, ...basico } = payload;
+      const retry = await supabase.from("ingredients").insert(basico);
+      insertError = retry.error;
+    }
     if (insertError) { setError(insertError.message); setLoading(false); return; }
     router.push("/dashboard/ingredientes");
   };
@@ -47,7 +69,9 @@ export default function NuevoIngredientePage() {
             <option value="g">g</option>
             <option value="litro">litro</option>
             <option value="ml">ml</option>
+            <option value="libra">libra</option>
             <option value="unidad">unidad</option>
+            <option value="docena">docena</option>
           </select>
         </div>
         <div>
@@ -57,6 +81,34 @@ export default function NuevoIngredientePage() {
         <div>
           <label className="block text-sm text-[#6B6560] mb-1">¿Cuánto pagas?</label>
           <input required type="number" value={precio} onChange={(e) => setPrecio(e.target.value)} className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
+        </div>
+        <div>
+          <label className="block text-sm text-[#6B6560] mb-1">Proveedor (opcional)</label>
+          <input value={proveedor} onChange={(e) => setProveedor(e.target.value)} className="w-full px-4 py-3 border border-[#E8E4DF] rounded-xl" />
+        </div>
+        <div>
+          <p className="block text-sm text-[#6B6560] mb-2">Alérgenos (opcional)</p>
+          <div className="flex flex-wrap gap-2">
+            {ALERGENOS_BASE.map((alergeno) => {
+              const activo = alergenos.includes(alergeno);
+              return (
+                <button
+                  key={alergeno}
+                  type="button"
+                  onClick={() =>
+                    setAlergenos((prev) =>
+                      prev.includes(alergeno) ? prev.filter((item) => item !== alergeno) : [...prev, alergeno]
+                    )
+                  }
+                  className={`rounded-full border px-3 py-1 text-xs ${
+                    activo ? "border-[#C45C26] bg-[#C45C26]/10 text-[#C45C26]" : "border-[#E8E4DF] text-[#6B6560]"
+                  }`}
+                >
+                  {alergeno}
+                </button>
+              );
+            })}
+          </div>
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button disabled={loading} className="w-full sm:w-auto px-6 py-3.5 bg-[#C45C26] text-white hover:bg-[#A34B1E] rounded-xl">{loading ? "Guardando..." : "Guardar"}</button>

@@ -2,10 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { formatCOP } from "@/lib/utils";
+import { costoIngredienteEnReceta, formatCOP } from "@/lib/utils";
 import { leerPremium, LIMITE_RECETAS } from "@/components/AvisoPremium";
 
+type IngCost = { precio_compra: number; cantidad_compra: number; unidad_compra: string };
+type Linea = { cantidad: number; unidad: string; tipo_uso?: string; ingredients: IngCost | IngCost[] | null };
 type Receta = { id: string; nombre: string; porciones: number; costo_porcion: number; precio_venta: number | null };
+
+function ingredienteDe(value: Linea["ingredients"]) {
+  if (!value) return null;
+  return Array.isArray(value) ? value[0] || null : value;
+}
 
 export default function RecetasPage() {
   const [items, setItems] = useState<Receta[]>([]);
@@ -18,11 +25,26 @@ export default function RecetasPage() {
       if (!user) return;
       const { data } = await supabase
         .from("recipes")
-        .select("id, nombre, porciones, costo_porcion, precio_venta")
+        .select("id, nombre, porciones, costo_porcion, precio_venta, recipe_ingredients(cantidad, unidad, tipo_uso, ingredients(precio_compra, cantidad_compra, unidad_compra))")
         .eq("user_id", user.id)
         .eq("es_preparacion", false)
         .order("nombre");
-      setItems(data || []);
+      setItems((data || []).map((row) => {
+        const lineas = (row.recipe_ingredients || []) as Linea[];
+        const total = lineas.reduce((sum, linea) => {
+          const ing = ingredienteDe(linea.ingredients);
+          if (!ing) return sum;
+          return sum + costoIngredienteEnReceta(ing, Number(linea.cantidad), linea.unidad);
+        }, 0);
+        const n = row.porciones || 1;
+        return {
+          id: row.id,
+          nombre: row.nombre,
+          porciones: n,
+          costo_porcion: lineas.length ? total / n : row.costo_porcion,
+          precio_venta: row.precio_venta,
+        };
+      }));
     };
     load();
   }, []);
