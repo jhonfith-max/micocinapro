@@ -329,12 +329,39 @@ export default function IngredientesPage() {
     ingredients.find((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre));
 
   const esErrorDeColumnaNueva = (message?: string) =>
-    !!message && /categoria|proveedor|alergenos|precio_anterior|ingredient_categories|suppliers/i.test(message);
+    !!message && /categoria|proveedor|alergenos|precio_anterior|ingredient_categories|suppliers|categorias|proveedores/i.test(message);
 
   const sinColumnasNuevas = <T extends Record<string, unknown>>(payload: T) => {
     const copia = { ...payload };
     for (const campo of CAMPOS_NUEVOS) delete copia[campo];
     return copia;
+  };
+
+  const columnaFaltante = (message?: string) =>
+    CAMPOS_NUEVOS.find((campo) => !!message && new RegExp(campo, "i").test(message)) || null;
+
+  const insertarIngrediente = async (payload: Record<string, unknown>) => {
+    let actual = { ...payload };
+    for (let intento = 0; intento < CAMPOS_NUEVOS.length + 1; intento++) {
+      const resultado = await supabase.from("ingredients").insert(actual).select("id").single();
+      if (!resultado.error) return resultado;
+      const faltante = columnaFaltante(resultado.error.message);
+      if (!faltante || !(faltante in actual)) return resultado;
+      delete actual[faltante];
+    }
+    return supabase.from("ingredients").insert(sinColumnasNuevas(payload)).select("id").single();
+  };
+
+  const actualizarIngrediente = async (id: string, userId: string, payload: Record<string, unknown>) => {
+    let actual = { ...payload };
+    for (let intento = 0; intento < CAMPOS_NUEVOS.length + 1; intento++) {
+      const resultado = await supabase.from("ingredients").update(actual).eq("id", id).eq("user_id", userId);
+      if (!resultado.error) return resultado;
+      const faltante = columnaFaltante(resultado.error.message);
+      if (!faltante || !(faltante in actual)) return resultado;
+      delete actual[faltante];
+    }
+    return supabase.from("ingredients").update(sinColumnasNuevas(payload)).eq("id", id).eq("user_id", userId);
   };
 
   const mostrarExito = (mensaje: string) => {
@@ -347,15 +374,19 @@ export default function IngredientesPage() {
     setPestana(nueva);
   };
 
+  const mensajeTablaFaltante = (tabla: string) =>
+    `No se pudo guardar en Supabase. Ejecuta el SQL de la tabla ${tabla}.`;
+
   const cargarCategoriasPropias = async (userId: string, ingredientesCargados: Ingredient[] = ingredients) => {
     const { data, error: fetchError } = await supabase
-      .from("ingredient_categories")
+      .from("categorias")
       .select("nombre")
       .eq("user_id", userId)
       .order("nombre");
 
     if (fetchError) {
-      setCategoriasPropias(leerCategoriasPropiasLocales());
+      setError(fetchError.message);
+      setCategoriasPropias([]);
       return;
     }
 
@@ -365,28 +396,26 @@ export default function IngredientesPage() {
       .filter((categoria) => categoria && !CATEGORIAS_USUARIO.includes(categoria));
     const faltantes = Array.from(new Set(derivadas.filter((categoria) => !nombres.includes(categoria))));
     for (const categoria of faltantes) {
-      await supabase.from("ingredient_categories").insert({ user_id: userId, nombre: categoria });
+      await supabase.from("categorias").insert({ user_id: userId, nombre: categoria });
     }
     const finales = Array.from(new Set([...nombres, ...faltantes])).sort((a, b) => a.localeCompare(b, "es"));
     setCategoriasPropias(finales);
-    guardarCategoriasPropiasLocales(finales);
   };
 
   const cargarProveedores = async (userId: string) => {
     const { data, error: fetchError } = await supabase
-      .from("suppliers")
+      .from("proveedores")
       .select("id, nombre, telefono, correo, notas")
       .eq("user_id", userId)
       .order("nombre");
 
     if (fetchError) {
-      setProveedores(leerProveedoresLocales());
+      setError(fetchError.message);
+      setProveedores([]);
       return;
     }
 
-    const lista = (data || []) as Supplier[];
-    setProveedores(lista);
-    guardarProveedoresLocales(lista);
+    setProveedores((data || []) as Supplier[]);
   };
 
   const persistirProveedor = async (
@@ -394,9 +423,9 @@ export default function IngredientesPage() {
     datos: { nombre: string; telefono?: string; correo?: string; notas?: string }
   ) => {
     const nombre = datos.nombre.trim();
-    if (!nombre) return;
+    if (!nombre) return true;
 
-    const { error: insertError } = await supabase.from("suppliers").insert({
+    const { error: insertError } = await supabase.from("proveedores").insert({
       user_id: userId,
       nombre,
       telefono: datos.telefono?.trim() || null,
@@ -405,40 +434,29 @@ export default function IngredientesPage() {
     });
 
     if (insertError && !/duplicate|unique/i.test(insertError.message)) {
-      const locales = leerProveedoresLocales();
-      if (!locales.some((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre))) {
-        locales.push({
-          id: `local-${Date.now()}`,
-          nombre,
-          telefono: datos.telefono?.trim() || "",
-          correo: datos.correo?.trim() || "",
-          notas: datos.notas?.trim() || "",
-        });
-        guardarProveedoresLocales(locales);
-        setProveedores(locales);
-      }
-      return;
+      setError(insertError.message || mensajeTablaFaltante("proveedores"));
+      return false;
     }
 
     await cargarProveedores(userId);
+    return true;
   };
 
   const persistirCategoriaPropia = async (userId: string, nombre: string) => {
     const limpia = normalizarCategoria(nombre);
-    if (!limpia || CATEGORIAS_USUARIO.includes(limpia)) return;
+    if (!limpia || CATEGORIAS_USUARIO.includes(limpia)) return true;
 
     const { error: insertError } = await supabase
-      .from("ingredient_categories")
+      .from("categorias")
       .insert({ user_id: userId, nombre: limpia });
 
     if (insertError && !/duplicate|unique/i.test(insertError.message)) {
-      const locales = Array.from(new Set([...leerCategoriasPropiasLocales(), limpia]));
-      guardarCategoriasPropiasLocales(locales);
-      setCategoriasPropias(locales);
-      return;
+      setError(insertError.message || mensajeTablaFaltante("categorias"));
+      return false;
     }
 
     await cargarCategoriasPropias(userId);
+    return true;
   };
 
   const iniciarEdicion = (item: CatalogoItem) => {
@@ -482,23 +500,7 @@ export default function IngredientesPage() {
         cambios.precio_anterior = precioAnterior;
       }
 
-      let { error: updateError } = await supabase
-        .from("ingredients")
-        .update(cambios)
-        .eq("id", existente.id)
-        .eq("user_id", user.id);
-
-      if (updateError && esErrorDeColumnaNueva(updateError.message)) {
-        const retry = await supabase
-          .from("ingredients")
-          .update(sinColumnasNuevas(cambios))
-          .eq("id", existente.id)
-          .eq("user_id", user.id);
-        updateError = retry.error;
-        if (!updateError && cambios.precio_anterior != null) {
-          guardarExtrasLocales(existente.id, { precio_anterior: Number(cambios.precio_anterior) });
-        }
-      }
+      const { error: updateError } = await actualizarIngrediente(existente.id, user.id, cambios);
 
       if (updateError) {
         setError(updateError.message);
@@ -522,17 +524,7 @@ export default function IngredientesPage() {
       categoria: item.categoria,
     };
 
-    let { data: insertado, error: insertError } = await supabase
-      .from("ingredients")
-      .insert(payload)
-      .select("id")
-      .single();
-
-    if (insertError && esErrorDeColumnaNueva(insertError.message)) {
-      const retry = await supabase.from("ingredients").insert(sinColumnasNuevas(payload)).select("id").single();
-      insertado = retry.data;
-      insertError = retry.error;
-    }
+    const { data: insertado, error: insertError } = await insertarIngrediente(payload);
 
     if (insertError) {
       setError(insertError.message);
@@ -588,17 +580,7 @@ export default function IngredientesPage() {
       alergenos: alergenosTexto || null,
     };
 
-    let { data: insertado, error: insertError } = await supabase
-      .from("ingredients")
-      .insert(payload)
-      .select("id")
-      .single();
-
-    if (insertError && esErrorDeColumnaNueva(insertError.message)) {
-      const retry = await supabase.from("ingredients").insert(sinColumnasNuevas(payload)).select("id").single();
-      insertado = retry.data;
-      insertError = retry.error;
-    }
+    const { data: insertado, error: insertError } = await insertarIngrediente(payload);
 
     if (insertError) {
       setError(insertError.message);
@@ -672,20 +654,7 @@ export default function IngredientesPage() {
       cambios.precio_anterior = Number(item.precio_compra);
     }
 
-    let { error: updateError } = await supabase
-      .from("ingredients")
-      .update(cambios)
-      .eq("id", item.id)
-      .eq("user_id", user.id);
-
-    if (updateError && esErrorDeColumnaNueva(updateError.message)) {
-      const retry = await supabase
-        .from("ingredients")
-        .update(sinColumnasNuevas(cambios))
-        .eq("id", item.id)
-        .eq("user_id", user.id);
-      updateError = retry.error;
-    }
+    const { error: updateError } = await actualizarIngrediente(item.id, user.id, cambios);
 
     if (updateError) {
       setError(updateError.message);
@@ -746,7 +715,8 @@ export default function IngredientesPage() {
       return;
     }
 
-    await persistirCategoriaPropia(user.id, nombre);
+    const guardada = await persistirCategoriaPropia(user.id, nombre);
+    if (!guardada) return;
     setNuevaCategoriaTab("");
     setError(null);
     mostrarExito("Categoría creada");
@@ -796,18 +766,14 @@ export default function IngredientesPage() {
     }
 
     const { error: renameError } = await supabase
-      .from("ingredient_categories")
+      .from("categorias")
       .update({ nombre: nuevo })
       .eq("user_id", user.id)
       .eq("nombre", anterior);
 
     if (renameError) {
-      const locales = leerCategoriasPropiasLocales().map((categoria) =>
-        categoria === anterior ? nuevo : categoria
-      );
-      if (!locales.includes(nuevo)) locales.push(nuevo);
-      guardarCategoriasPropiasLocales(locales);
-      setCategoriasPropias(locales);
+      setError(renameError.message);
+      return;
     }
 
     setEditandoCategoria(null);
@@ -836,14 +802,17 @@ export default function IngredientesPage() {
       guardarCategoriaLocal(item.id, "Otros");
     }
 
-    await supabase
-      .from("ingredient_categories")
+    const { error: deleteError } = await supabase
+      .from("categorias")
       .delete()
       .eq("user_id", user.id)
       .eq("nombre", nombre);
 
-    const locales = leerCategoriasPropiasLocales().filter((categoria) => categoria !== nombre);
-    guardarCategoriasPropiasLocales(locales);
+    if (deleteError) {
+      setError(deleteError.message);
+      return;
+    }
+
     setCategoriasPropias((prev) => prev.filter((categoria) => categoria !== nombre));
     setEliminandoCategoria(null);
     setError(null);
@@ -880,17 +849,14 @@ export default function IngredientesPage() {
       };
 
       const { error: updateError } = await supabase
-        .from("suppliers")
+        .from("proveedores")
         .update(cambios)
         .eq("id", editandoProveedor)
         .eq("user_id", user.id);
 
       if (updateError) {
-        const locales = leerProveedoresLocales().map((item) =>
-          item.id === editandoProveedor ? { ...item, ...cambios, telefono: cambios.telefono || "", correo: cambios.correo || "", notas: cambios.notas || "" } : item
-        );
-        guardarProveedoresLocales(locales);
-        setProveedores(locales);
+        setError(updateError.message);
+        return;
       }
 
       if (actual && actual.nombre !== nombre) {
@@ -920,12 +886,13 @@ export default function IngredientesPage() {
       return;
     }
 
-    await persistirProveedor(user.id, {
+    const guardado = await persistirProveedor(user.id, {
       nombre,
       telefono: telefonoProveedor,
       correo: correoProveedor,
       notas: notasProveedor,
     });
+    if (!guardado) return;
     limpiarFormularioProveedor();
     setError(null);
     mostrarExito("Proveedor agregado");
@@ -945,15 +912,14 @@ export default function IngredientesPage() {
     if (!user) return;
 
     const { error: deleteError } = await supabase
-      .from("suppliers")
+      .from("proveedores")
       .delete()
       .eq("id", id)
       .eq("user_id", user.id);
 
     if (deleteError) {
-      const locales = leerProveedoresLocales().filter((item) => item.id !== id);
-      guardarProveedoresLocales(locales);
-      setProveedores(locales);
+      setError(deleteError.message);
+      return;
     }
 
     setEliminandoProveedor(null);

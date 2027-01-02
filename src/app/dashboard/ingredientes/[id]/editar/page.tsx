@@ -40,7 +40,7 @@ export default function EditarIngredientePage() {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       const { data: lista } = user
-        ? await supabase.from("suppliers").select("nombre").eq("user_id", user.id).order("nombre")
+        ? await supabase.from("proveedores").select("nombre").eq("user_id", user.id).order("nombre")
         : { data: [] };
       const nombres = (lista || []).map((item) => item.nombre);
       setProveedores(nombres);
@@ -97,7 +97,7 @@ export default function EditarIngredientePage() {
     }
     if (updateError) { setError(updateError.message); setLoading(false); return; }
     if (user && proveedor) {
-      await supabase.from("suppliers").insert({ user_id: user.id, nombre: proveedor });
+      await supabase.from("proveedores").insert({ user_id: user.id, nombre: proveedor });
     }
     router.push("/dashboard/ingredientes");
   };
