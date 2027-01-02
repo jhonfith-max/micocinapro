@@ -1,18 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { costoIngredienteEnReceta, formatCOP } from "@/lib/utils";
 import { AvisoPremium, leerPremium, LIMITE_RECETAS } from "@/components/AvisoPremium";
+import { buscarIngredientePorNombre, platoPorId } from "@/lib/catalogoPlatos";
 
 type Ingredient = { id: string; nombre: string; precio_compra: number; cantidad_compra: number; unidad_compra: string; precio_por_unidad: number; rendimiento?: number };
 type PrepRecipe = { id: string; nombre: string; costo_porcion: number };
 type RecipeItem = { ingredient_id: string; nombre: string; cantidad: number; unidad: string; costo: number; tipo_uso: string };
 type PrepItem = { component_recipe_id: string; nombre: string; cantidad: number; costo: number };
 
-export default function NuevaRecetaPage() {
+function NuevaRecetaForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const platoId = searchParams.get("plato") || "";
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [preps, setPreps] = useState<PrepRecipe[]>([]);
   const [items, setItems] = useState<RecipeItem[]>([]);
@@ -32,11 +35,30 @@ export default function NuevaRecetaPage() {
   const [loading, setLoading] = useState(false);
   const [bloqueado, setBloqueado] = useState(false);
   const [revisando, setRevisando] = useState(true);
+  const [errorGuardar, setErrorGuardar] = useState("");
+
+  const precargarPlato = (lista: Ingredient[]) => {
+    const plato = platoPorId(platoId);
+    if (!plato) return;
+    setForm((prev) => ({ ...prev, nombre: plato.nombre, porciones: String(plato.porciones || 1) }));
+    setItems(plato.ingredientes.map((sugerido) => {
+      const encontrado = buscarIngredientePorNombre(lista, sugerido.nombre);
+      return {
+        ingredient_id: encontrado?.id || "",
+        nombre: sugerido.nombre,
+        cantidad: sugerido.cantidad,
+        unidad: "g",
+        costo: encontrado ? costoIngredienteEnReceta(encontrado, sugerido.cantidad, "g") : 0,
+        tipo_uso: "crudo",
+      };
+    }));
+  };
 
   useEffect(() => {
     const load = async () => {
       const { user, premium } = await leerPremium();
       if (!user) {
+        precargarPlato([]);
         setRevisando(false);
         return;
       }
@@ -56,9 +78,10 @@ export default function NuevaRecetaPage() {
       setIngredients((ings || []).map((i: any) => ({ ...i, rendimiento: yieldMap[i.id] })));
       const { data: pr } = await supabase.from("recipes").select("id, nombre, costo_porcion").eq("user_id", user.id).eq("es_preparacion", true);
       setPreps(pr || []);
+      precargarPlato((ings || []).map((i: any) => ({ ...i, rendimiento: yieldMap[i.id] })));
     };
     load();
-  }, []);
+  }, [platoId]);
 
   const filtrados = ingredients.filter((i) => i.nombre.toLowerCase().includes(busqueda.toLowerCase()));
   const filtradosPrep = preps.filter((p) => p.nombre.toLowerCase().includes(busquedaPrep.toLowerCase()));
@@ -80,6 +103,30 @@ export default function NuevaRecetaPage() {
   };
 
   const quitarIng = (i: number) => setItems(items.filter((_, idx) => idx !== i));
+
+  const actualizarCantidad = (index: number, cantidadNueva: number) => {
+    setItems(items.map((item, idx) => {
+      if (idx !== index) return item;
+      const ing = ingredients.find((ingrediente) => ingrediente.id === item.ingredient_id);
+      return {
+        ...item,
+        cantidad: cantidadNueva,
+        costo: ing ? costoIngredienteEnReceta(ing, cantidadNueva, item.unidad) : 0,
+      };
+    }));
+  };
+
+  const vincularIngrediente = (index: number, ingredientId: string) => {
+    const ing = ingredients.find((ingrediente) => ingrediente.id === ingredientId);
+    setItems(items.map((item, idx) => {
+      if (idx !== index) return item;
+      return {
+        ...item,
+        ingredient_id: ing?.id || "",
+        costo: ing ? costoIngredienteEnReceta(ing, item.cantidad, item.unidad) : 0,
+      };
+    }));
+  };
   const quitarPrep = (i: number) => setPrepItems(prepItems.filter((_, idx) => idx !== i));
 
   const guardar = async (e: React.FormEvent) => {
@@ -87,6 +134,7 @@ export default function NuevaRecetaPage() {
     setLoading(true);
     const { user, premium } = await leerPremium();
     if (!user) {
+      setErrorGuardar("Inicia sesión para guardar esta receta.");
       setLoading(false);
       return;
     }
@@ -111,6 +159,12 @@ export default function NuevaRecetaPage() {
         fotoUrl = url.publicUrl;
       }
     }
+    if (items.some((i) => !i.ingredient_id)) {
+      setErrorGuardar("Vincula cada ingrediente sugerido con uno de Mis ingredientes antes de guardar.");
+      setLoading(false);
+      return;
+    }
+    setErrorGuardar("");
     const { data: rec } = await supabase.from("recipes").insert({
       user_id: user.id, nombre: form.nombre, instrucciones: form.instrucciones, alergenos: form.alergenos, pcc: form.pcc,
       precio_venta: form.precio_venta ? Number(form.precio_venta) : null, peso_porcion: form.peso_porcion ? Number(form.peso_porcion) : null,
@@ -142,7 +196,10 @@ export default function NuevaRecetaPage() {
 
   return (
     <div className="max-w-2xl">
-      <h1 className="text-2xl font-semibold mb-6">Nueva receta</h1>
+      <h1 className="text-2xl font-semibold">Nueva receta</h1>
+      <p className="text-[#6B6560] text-sm mt-1 mb-6">
+        {platoId ? "Ajusta las cantidades sugeridas y guarda el costo de este plato." : "Arma el plato con tus ingredientes y conoce su costo real."}
+      </p>
       <form onSubmit={guardar} className="space-y-4">
         <div>
           <label className="block text-sm text-[#6B6560] mb-1">Nombre</label>
@@ -210,11 +267,42 @@ export default function NuevaRecetaPage() {
         <div>
           <label className="block text-sm text-[#6B6560] mb-1">Qué lleva</label>
           {items.map((item, i) => (
-            <div key={"i" + i} className="flex justify-between items-center py-1 text-sm border-b">
-              <span>{item.nombre}: {item.cantidad} {item.unidad} {item.tipo_uso === "limpio" ? "(limpio)" : ""}</span>
-              <div className="flex items-center gap-2"><span>{formatCOP(item.costo)}</span><button type="button" onClick={() => quitarIng(i)} className="text-[#6B6560]">×</button></div>
+            <div key={"i" + i} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 py-2 text-sm border-b">
+              <span>
+                {item.nombre}
+                {item.tipo_uso === "limpio" ? " (limpio)" : ""}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {!item.ingredient_id && ingredients.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => vincularIngrediente(i, e.target.value)}
+                    className="px-2 py-1 border rounded-lg text-sm"
+                  >
+                    <option value="">Elegir de Mis ingredientes</option>
+                    {ingredients.map((ing) => (
+                      <option key={ing.id} value={ing.id}>{ing.nombre}</option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={item.cantidad}
+                  onChange={(e) => actualizarCantidad(i, Number(e.target.value))}
+                  className="w-20 px-2 py-1 border rounded-lg"
+                />
+                <span>{item.unidad}</span>
+                <span>{formatCOP(item.costo)}</span>
+                <button type="button" onClick={() => quitarIng(i)} className="text-[#6B6560]">×</button>
+              </div>
             </div>
           ))}
+          {items.some((item) => !item.ingredient_id) && (
+            <p className="mt-2 text-sm text-[#C45C26]">Algunos ingredientes sugeridos aún no están en Mis ingredientes. Elige el equivalente o agrégalos para calcular el costo.</p>
+          )}
+          {errorGuardar && <p className="mt-2 text-sm text-[#C45C26]">{errorGuardar}</p>}
           {prepItems.map((item, i) => (
             <div key={"p" + i} className="flex justify-between items-center py-1 text-sm border-b">
               <span>{item.nombre}: {item.cantidad} porción</span>
@@ -239,5 +327,13 @@ export default function NuevaRecetaPage() {
         <button disabled={loading} className="px-6 py-3 bg-[#C45C26] text-white hover:bg-[#A34B1E] rounded-xl">{loading ? "Guardando..." : "Guardar"}</button>
       </form>
     </div>
+  );
+}
+
+export default function NuevaRecetaPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-[#6B6560]">Cargando...</p>}>
+      <NuevaRecetaForm />
+    </Suspense>
   );
 }
