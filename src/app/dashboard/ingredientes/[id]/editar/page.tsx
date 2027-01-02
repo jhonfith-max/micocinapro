@@ -39,9 +39,16 @@ export default function EditarIngredientePage() {
   useEffect(() => {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
-      const { data: lista } = user
-        ? await supabase.from("proveedores").select("nombre").eq("user_id", user.id).order("nombre")
-        : { data: [] };
+      let lista: { nombre: string }[] | null = [];
+      if (user) {
+        const actual = await supabase.from("proveedores").select("nombre").eq("user_id", user.id).order("nombre");
+        if (actual.error && /could not find the table|schema cache|does not exist/i.test(actual.error.message)) {
+          const fallback = await supabase.from("suppliers").select("nombre").eq("user_id", user.id).order("nombre");
+          lista = fallback.data;
+        } else {
+          lista = actual.data;
+        }
+      }
       const nombres = (lista || []).map((item) => item.nombre);
       setProveedores(nombres);
 
@@ -97,7 +104,10 @@ export default function EditarIngredientePage() {
     }
     if (updateError) { setError(updateError.message); setLoading(false); return; }
     if (user && proveedor) {
-      await supabase.from("proveedores").insert({ user_id: user.id, nombre: proveedor });
+      const { error: proveedorError } = await supabase.from("proveedores").insert({ user_id: user.id, nombre: proveedor });
+      if (proveedorError && /could not find the table|schema cache|does not exist/i.test(proveedorError.message)) {
+        await supabase.from("suppliers").insert({ user_id: user.id, nombre: proveedor });
+      }
     }
     router.push("/dashboard/ingredientes");
   };

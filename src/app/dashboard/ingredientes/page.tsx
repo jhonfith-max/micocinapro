@@ -122,6 +122,8 @@ export default function IngredientesPage() {
   const proveedoresTabRef = useRef<HTMLButtonElement>(null);
   const buscadorRef = useRef<HTMLInputElement>(null);
   const primeraPestana = useRef(true);
+  const tablaCategoriasRef = useRef("categorias");
+  const tablaProveedoresRef = useRef("proveedores");
 
   const [precioEdit, setPrecioEdit] = useState("");
   const [cantidadEdit, setCantidadEdit] = useState("1");
@@ -217,9 +219,13 @@ export default function IngredientesPage() {
           precio_anterior: item.precio_anterior ?? extras[item.id]?.precio_anterior ?? null,
         }));
         setIngredients(cargados);
+        await resolverTablasSupabase();
         await cargarCategoriasPropias(user.id, cargados);
       }
-      if (fetchError) await cargarCategoriasPropias(user.id);
+      if (fetchError) {
+        await resolverTablasSupabase();
+        await cargarCategoriasPropias(user.id);
+      }
       await cargarProveedores(user.id);
     } catch (err) {
       setError("Error al cargar los ingredientes");
@@ -375,17 +381,38 @@ export default function IngredientesPage() {
   };
 
   const mensajeTablaFaltante = (tabla: string) =>
-    `No se pudo guardar en Supabase. Ejecuta el SQL de la tabla ${tabla}.`;
+    `No se encontró la tabla ${tabla} en Supabase. Ejecuta supabase-categorias-proveedores.sql en el SQL Editor.`;
+
+  const esTablaInexistente = (message?: string) =>
+    !!message && /could not find the table|schema cache|does not exist/i.test(message);
+
+  const resolverTablasSupabase = async () => {
+    const categoriasActuales = await supabase.from("categorias").select("id").limit(1);
+    if (!categoriasActuales.error) {
+      tablaCategoriasRef.current = "categorias";
+    } else if (esTablaInexistente(categoriasActuales.error.message)) {
+      const categoriasAnteriores = await supabase.from("ingredient_categories").select("id").limit(1);
+      tablaCategoriasRef.current = categoriasAnteriores.error ? "categorias" : "ingredient_categories";
+    }
+
+    const proveedoresActuales = await supabase.from("proveedores").select("id").limit(1);
+    if (!proveedoresActuales.error) {
+      tablaProveedoresRef.current = "proveedores";
+    } else if (esTablaInexistente(proveedoresActuales.error.message)) {
+      const proveedoresAnteriores = await supabase.from("suppliers").select("id").limit(1);
+      tablaProveedoresRef.current = proveedoresAnteriores.error ? "proveedores" : "suppliers";
+    }
+  };
 
   const cargarCategoriasPropias = async (userId: string, ingredientesCargados: Ingredient[] = ingredients) => {
     const { data, error: fetchError } = await supabase
-      .from("categorias")
+      .from(tablaCategoriasRef.current)
       .select("nombre")
       .eq("user_id", userId)
       .order("nombre");
 
     if (fetchError) {
-      setError(fetchError.message);
+      setError(esTablaInexistente(fetchError.message) ? mensajeTablaFaltante("categorias") : fetchError.message);
       setCategoriasPropias([]);
       return;
     }
@@ -396,7 +423,7 @@ export default function IngredientesPage() {
       .filter((categoria) => categoria && !CATEGORIAS_USUARIO.includes(categoria));
     const faltantes = Array.from(new Set(derivadas.filter((categoria) => !nombres.includes(categoria))));
     for (const categoria of faltantes) {
-      await supabase.from("categorias").insert({ user_id: userId, nombre: categoria });
+      await supabase.from(tablaCategoriasRef.current).insert({ user_id: userId, nombre: categoria });
     }
     const finales = Array.from(new Set([...nombres, ...faltantes])).sort((a, b) => a.localeCompare(b, "es"));
     setCategoriasPropias(finales);
@@ -404,13 +431,13 @@ export default function IngredientesPage() {
 
   const cargarProveedores = async (userId: string) => {
     const { data, error: fetchError } = await supabase
-      .from("proveedores")
+      .from(tablaProveedoresRef.current)
       .select("id, nombre, telefono, correo, notas")
       .eq("user_id", userId)
       .order("nombre");
 
     if (fetchError) {
-      setError(fetchError.message);
+      setError(esTablaInexistente(fetchError.message) ? mensajeTablaFaltante("proveedores") : fetchError.message);
       setProveedores([]);
       return;
     }
@@ -425,7 +452,7 @@ export default function IngredientesPage() {
     const nombre = datos.nombre.trim();
     if (!nombre) return true;
 
-    const { error: insertError } = await supabase.from("proveedores").insert({
+    const { error: insertError } = await supabase.from(tablaProveedoresRef.current).insert({
       user_id: userId,
       nombre,
       telefono: datos.telefono?.trim() || null,
@@ -434,7 +461,7 @@ export default function IngredientesPage() {
     });
 
     if (insertError && !/duplicate|unique/i.test(insertError.message)) {
-      setError(insertError.message || mensajeTablaFaltante("proveedores"));
+      setError(esTablaInexistente(insertError.message) ? mensajeTablaFaltante("proveedores") : insertError.message);
       return false;
     }
 
@@ -447,11 +474,11 @@ export default function IngredientesPage() {
     if (!limpia || CATEGORIAS_USUARIO.includes(limpia)) return true;
 
     const { error: insertError } = await supabase
-      .from("categorias")
+      .from(tablaCategoriasRef.current)
       .insert({ user_id: userId, nombre: limpia });
 
     if (insertError && !/duplicate|unique/i.test(insertError.message)) {
-      setError(insertError.message || mensajeTablaFaltante("categorias"));
+      setError(esTablaInexistente(insertError.message) ? mensajeTablaFaltante("categorias") : insertError.message);
       return false;
     }
 
@@ -766,7 +793,7 @@ export default function IngredientesPage() {
     }
 
     const { error: renameError } = await supabase
-      .from("categorias")
+      .from(tablaCategoriasRef.current)
       .update({ nombre: nuevo })
       .eq("user_id", user.id)
       .eq("nombre", anterior);
@@ -803,7 +830,7 @@ export default function IngredientesPage() {
     }
 
     const { error: deleteError } = await supabase
-      .from("categorias")
+      .from(tablaCategoriasRef.current)
       .delete()
       .eq("user_id", user.id)
       .eq("nombre", nombre);
@@ -849,7 +876,7 @@ export default function IngredientesPage() {
       };
 
       const { error: updateError } = await supabase
-        .from("proveedores")
+        .from(tablaProveedoresRef.current)
         .update(cambios)
         .eq("id", editandoProveedor)
         .eq("user_id", user.id);
@@ -912,7 +939,7 @@ export default function IngredientesPage() {
     if (!user) return;
 
     const { error: deleteError } = await supabase
-      .from("proveedores")
+      .from(tablaProveedoresRef.current)
       .delete()
       .eq("id", id)
       .eq("user_id", user.id);

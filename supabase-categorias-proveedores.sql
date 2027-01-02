@@ -67,3 +67,5 @@ create policy "Users can manage own proveedores"
 
 grant select, insert, update, delete on table public.categorias to authenticated;
 grant select, insert, update, delete on table public.proveedores to authenticated;
+
+notify pgrst, 'reload schema';
