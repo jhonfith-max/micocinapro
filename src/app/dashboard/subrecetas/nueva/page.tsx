@@ -116,7 +116,8 @@ export default function NuevaSubrecetaPage() {
           {exito}
         </div>
       )}
-      <h1 className="text-2xl font-semibold mb-6">Nueva sub-receta</h1>
+      <h1 className="text-2xl font-semibold">Nueva sub-receta</h1>
+      <p className="text-[#6B6560] text-sm mt-1 mb-6">Arma una salsa o guarnición y conoce cuánto cuesta cada porción.</p>
       <FormularioSubreceta
         ingredients={ingredients}
         items={items}

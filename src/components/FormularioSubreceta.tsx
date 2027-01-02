@@ -108,19 +108,22 @@ export default function FormularioSubreceta({
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div>
-        <label className="block text-sm text-[#6B6560] mb-1">¿Cómo se llama?</label>
-        <input required value={nombre} onChange={(e) => onNombreChange(e.target.value)} className={campo} />
+        <label className="block text-sm text-[#6B6560] mb-1">¿Cómo se llama esta salsa o guarnición?</label>
+        <input required value={nombre} onChange={(e) => onNombreChange(e.target.value)} placeholder="Ej: Salsa de la casa" className={campo} />
       </div>
       <div>
         <label className="block text-sm text-[#6B6560] mb-1">¿Para cuántos platos alcanza?</label>
         <input type="number" min="1" value={porciones} onChange={(e) => onPorcionesChange(e.target.value)} className={campo} />
       </div>
       <div>
-        <label className="block text-sm text-[#6B6560] mb-1">Peso final aproximado (g)</label>
+        <label className="block text-sm text-[#6B6560] mb-1">¿Cuánto pesa al final, más o menos? (g)</label>
         <input type="number" value={pesoPorcion} onChange={(e) => onPesoPorcionChange(e.target.value)} className={campo} />
       </div>
-      <div>
-        <label className="block text-sm text-[#6B6560] mb-1">Agregar ingrediente de Mis ingredientes</label>
+      <div className="bg-[#F6F4F1] border border-[#E8E4DF] rounded-2xl p-4 space-y-3">
+        <div>
+          <label className="block text-sm font-medium text-[#1C1B19] mb-1">¿Qué ingredientes lleva?</label>
+          <p className="text-sm text-[#6B6560] mb-2">Busca un producto de Mis ingredientes, indica la cantidad y agrégalo a la lista.</p>
+        </div>
         <input
           value={busqueda}
           onFocus={() => setAbierto(true)}
@@ -175,71 +178,75 @@ export default function FormularioSubreceta({
               <select value={unidad} onChange={(e) => setUnidad(e.target.value)} className="px-3 py-2 border border-[#E8E4DF] rounded-xl">
                 {unidades.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
-              <button type="button" onClick={agregar} className="px-4 py-2 bg-[#C45C26] text-white hover:bg-[#A34B1E] rounded-xl text-sm">Agregar</button>
+              <button type="button" onClick={agregar} className="px-4 py-2 bg-[#C45C26] text-white hover:bg-[#A34B1E] rounded-xl text-sm">Agregar a la lista</button>
             </div>
           </div>
         )}
-      </div>
-      <div>
-        <label className="block text-sm text-[#6B6560] mb-1">Qué lleva</label>
-        {items.length === 0 && <p className="text-sm text-[#6B6560]">Aún no agregaste ingredientes.</p>}
-        {items.map((item, index) => {
-          const ing = ingredients.find((ingrediente) => ingrediente.id === item.ingredient_id);
-          return (
-            <div key={`${item.ingredient_id}-${index}`} className="py-3 border-b border-[#E8E4DF] space-y-2">
-              <div className="flex justify-between gap-3 text-sm">
-                <span className="font-medium">{item.nombre}</span>
-                <span>{formatCOP(item.costo)}</span>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={item.cantidad}
-                  onChange={(e) => actualizarItem(index, { cantidad: Number(e.target.value) })}
-                  className="flex-1 px-3 py-2 border border-[#E8E4DF] rounded-xl text-sm"
-                />
-                <select
-                  value={item.unidad}
-                  onChange={(e) => actualizarItem(index, { unidad: e.target.value })}
-                  className="px-3 py-2 border border-[#E8E4DF] rounded-xl text-sm"
-                >
-                  {UNIDADES_SUBRECETA.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
-                  {!UNIDADES_SUBRECETA.includes(item.unidad as typeof UNIDADES_SUBRECETA[number]) && (
-                    <option value={item.unidad}>{item.unidad}</option>
-                  )}
-                </select>
-                <button type="button" onClick={() => onItemsChange(items.filter((_, i) => i !== index))} className="px-3 py-2 text-sm text-[#6B6560]">
-                  Quitar
-                </button>
-              </div>
-              {ing?.rendimiento ? (
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => actualizarItem(index, { tipo_uso: "crudo" })} className={`px-3 py-1 text-xs rounded-lg ${item.tipo_uso === "crudo" ? "bg-[#C45C26] text-white" : "bg-[#F6F4F1]"}`}>
-                    Sin rendimiento
-                  </button>
-                  <button type="button" onClick={() => actualizarItem(index, { tipo_uso: "limpio" })} className={`px-3 py-1 text-xs rounded-lg ${item.tipo_uso === "limpio" ? "bg-[#C45C26] text-white" : "bg-[#F6F4F1]"}`}>
-                    Con rendimiento ({ing.rendimiento}%)
-                  </button>
+        <div className="pt-2">
+          <p className="text-sm font-medium text-[#1C1B19] mb-3">Ingredientes de esta sub-receta</p>
+          {items.length === 0 && <p className="text-sm text-[#6B6560]">Todavía no agregaste ingredientes.</p>}
+          <div className="space-y-3">
+            {items.map((item, index) => {
+              const ing = ingredients.find((ingrediente) => ingrediente.id === item.ingredient_id);
+              return (
+                <div key={`${item.ingredient_id}-${index}`} className="bg-white border border-[#E8E4DF] rounded-xl p-3 space-y-2">
+                  <div className="grid grid-cols-[1fr_auto] sm:grid-cols-[minmax(0,1.4fr)_90px_90px_auto_auto] gap-2 items-center">
+                    <p className="font-medium text-sm truncate">{item.nombre}</p>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={item.cantidad}
+                      onChange={(e) => actualizarItem(index, { cantidad: Number(e.target.value) })}
+                      aria-label={`Cantidad de ${item.nombre}`}
+                      className="px-3 py-2 border border-[#E8E4DF] rounded-xl text-sm"
+                    />
+                    <select
+                      value={item.unidad}
+                      onChange={(e) => actualizarItem(index, { unidad: e.target.value })}
+                      aria-label={`Unidad de ${item.nombre}`}
+                      className="px-3 py-2 border border-[#E8E4DF] rounded-xl text-sm"
+                    >
+                      {UNIDADES_SUBRECETA.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
+                      {!UNIDADES_SUBRECETA.includes(item.unidad as typeof UNIDADES_SUBRECETA[number]) && (
+                        <option value={item.unidad}>{item.unidad}</option>
+                      )}
+                    </select>
+                    <p className="text-sm font-medium text-right">{formatCOP(item.costo)}</p>
+                    <button type="button" onClick={() => onItemsChange(items.filter((_, i) => i !== index))} className="text-sm text-[#6B6560] hover:text-[#1C1B19]">
+                      Quitar
+                    </button>
+                  </div>
+                  {ing?.rendimiento ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => actualizarItem(index, { tipo_uso: "crudo" })} className={`px-3 py-1 text-xs rounded-lg ${item.tipo_uso === "crudo" ? "bg-[#C45C26] text-white" : "bg-[#F6F4F1]"}`}>
+                        Sin rendimiento
+                      </button>
+                      <button type="button" onClick={() => actualizarItem(index, { tipo_uso: "limpio" })} className={`px-3 py-1 text-xs rounded-lg ${item.tipo_uso === "limpio" ? "bg-[#C45C26] text-white" : "bg-[#F6F4F1]"}`}>
+                        Con rendimiento ({ing.rendimiento}%)
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
-          );
-        })}
-        <p className="mt-3 text-sm">Costo total: {formatCOP(costoTotal)}</p>
-        <p className="text-sm">Costo por porción: {formatCOP(costoPorcion)}</p>
+              );
+            })}
+          </div>
+          <div className="mt-4 flex flex-col sm:flex-row sm:justify-between gap-1 text-sm">
+            <p>Costo total: <span className="font-medium">{formatCOP(costoTotal)}</span></p>
+            <p>Costo por porción: <span className="font-medium">{formatCOP(costoPorcion)}</span></p>
+          </div>
+        </div>
       </div>
       <div>
-        <label className="block text-sm text-[#6B6560] mb-1">Procedimiento</label>
-        <textarea value={procedimiento} onChange={(e) => onProcedimientoChange(e.target.value)} rows={4} className={campo} />
+        <label className="block text-sm text-[#6B6560] mb-1">¿Cómo se prepara?</label>
+        <textarea value={procedimiento} onChange={(e) => onProcedimientoChange(e.target.value)} rows={4} placeholder="Escribe el paso a paso de la preparación" className={campo} />
       </div>
       <div>
-        <label className="block text-sm text-[#6B6560] mb-1">Alérgenos</label>
+        <label className="block text-sm text-[#6B6560] mb-1">¿Qué alérgenos tiene?</label>
         <input type="text" value={alergenos} onChange={(e) => onAlergenosChange(e.target.value)} placeholder="Ej: Contiene lácteos, gluten" className={campo} />
       </div>
       <div>
-        <label className="block text-sm text-[#6B6560] mb-1">Puntos Críticos (PCC)</label>
+        <label className="block text-sm text-[#6B6560] mb-1">¿Hay algún punto crítico de control?</label>
         <input type="text" value={pcc} onChange={(e) => onPccChange(e.target.value)} placeholder="Ej: Freír a 180°C" className={campo} />
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}

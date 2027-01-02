@@ -165,7 +165,8 @@ export default function EditarSubrecetaPage() {
           {exito}
         </div>
       )}
-      <h1 className="text-2xl font-semibold mb-6">Corregir sub-receta</h1>
+      <h1 className="text-2xl font-semibold">Corregir sub-receta</h1>
+      <p className="text-[#6B6560] text-sm mt-1 mb-6">Ajusta ingredientes, cantidades y el costo de esta salsa o guarnición.</p>
       {cargando ? (
         <p className="text-[#6B6560]">Cargando...</p>
       ) : (
