@@ -2,10 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { costoIngredienteEnReceta, formatCOP } from "@/lib/utils";
+import { formatCOP } from "@/lib/utils";
+import { costoConRendimiento, mapaRendimientos } from "@/lib/subrecetas";
 
-type IngCost = { precio_compra: number; cantidad_compra: number; unidad_compra: string };
-type Linea = { cantidad: number; unidad: string; ingredients: IngCost | IngCost[] | null };
+type IngCost = { id?: string; precio_compra: number; cantidad_compra: number; unidad_compra: string; rendimiento?: number };
+type Linea = {
+  cantidad: number;
+  unidad: string;
+  tipo_uso?: string;
+  ingredient_id?: string;
+  ingredients: IngCost | IngCost[] | null;
+};
 type Sub = { id: string; nombre: string; porciones: number; costo_porcion: number; costo_total: number };
 
 function ingredienteDe(value: Linea["ingredients"]) {
@@ -15,14 +22,22 @@ function ingredienteDe(value: Linea["ingredients"]) {
 
 export default function SubrecetasPage() {
   const [items, setItems] = useState<Sub[]>([]);
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+      const { data: yields } = await supabase
+        .from("yield_tests")
+        .select("ingredient_id, porcentaje_rendimiento, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+      const rendimientos = mapaRendimientos(yields);
       const { data } = await supabase
         .from("recipes")
-        .select("id, nombre, porciones, recipe_ingredients(cantidad, unidad, ingredients(precio_compra, cantidad_compra, unidad_compra))")
+        .select("id, nombre, porciones, recipe_ingredients(ingredient_id, cantidad, unidad, tipo_uso, ingredients(id, precio_compra, cantidad_compra, unidad_compra))")
         .eq("user_id", user.id)
         .eq("es_preparacion", true)
         .order("nombre");
@@ -31,7 +46,13 @@ export default function SubrecetasPage() {
         const total = lineas.reduce((sum, linea) => {
           const ing = ingredienteDe(linea.ingredients);
           if (!ing) return sum;
-          return sum + costoIngredienteEnReceta(ing, linea.cantidad, linea.unidad);
+          const ingredientId = linea.ingredient_id || ing.id || "";
+          return sum + costoConRendimiento(
+            { ...ing, id: ingredientId, nombre: "", rendimiento: rendimientos[ingredientId] },
+            Number(linea.cantidad),
+            linea.unidad,
+            linea.tipo_uso === "limpio" ? "limpio" : "crudo",
+          );
         }, 0);
         const n = row.porciones || 1;
         return { id: row.id, nombre: row.nombre, porciones: n, costo_total: total, costo_porcion: total / n };
@@ -41,8 +62,14 @@ export default function SubrecetasPage() {
   }, []);
 
   const eliminar = async (id: string) => {
-    await supabase.from("recipes").delete().eq("id", id);
-    setItems((prev) => prev.filter((i) => i.id !== id));
+    const { error: deleteError } = await supabase.from("recipes").delete().eq("id", id);
+    if (deleteError) {
+      setError(deleteError.message);
+      return;
+    }
+    setItems((prev) => prev.filter((item) => item.id !== id));
+    setEliminandoId(null);
+    setError(null);
   };
 
   return (
@@ -55,9 +82,10 @@ export default function SubrecetasPage() {
         </div>
         <a href="/dashboard/subrecetas/nueva" className="px-4 py-2.5 bg-[#C45C26] text-white hover:bg-[#A34B1E] text-sm rounded-xl text-center">+ Nueva</a>
       </div>
+      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
       <div className="bg-white border border-[#E8E4DF] rounded-2xl overflow-hidden">
         {items.length === 0 ? (
-          <div className="p-8 text-center text-[#6B6560] text-sm">Aún no hay subrecetas</div>
+          <div className="p-8 text-center text-[#6B6560] text-sm">Aún no hay sub-recetas</div>
         ) : (
           items.map((item) => (
             <div key={item.id} className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-[#E8E4DF] last:border-0 gap-2">
@@ -70,8 +98,18 @@ export default function SubrecetasPage() {
                   <p className="text-lg font-bold text-[#1C1B19]">{formatCOP(item.costo_porcion)}</p>
                   <p className="text-xs text-[#6B6560]">Total {formatCOP(item.costo_total)}</p>
                 </div>
-                <a href={"/dashboard/subrecetas/" + item.id} className="text-sm font-medium text-[#C45C26]">Corregir</a>
-                <button onClick={() => eliminar(item.id)} className="text-sm font-medium text-[#C45C26]">Quitar</button>
+                {eliminandoId === item.id ? (
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm text-[#6B6560]">¿Quitar esta sub-receta?</p>
+                    <button onClick={() => eliminar(item.id)} className="text-sm font-medium text-[#C45C26]">Sí, quitar</button>
+                    <button onClick={() => setEliminandoId(null)} className="text-sm text-[#6B6560]">Cancelar</button>
+                  </div>
+                ) : (
+                  <>
+                    <a href={"/dashboard/subrecetas/" + item.id} className="text-sm font-medium text-[#C45C26]">Corregir</a>
+                    <button onClick={() => setEliminandoId(item.id)} className="text-sm font-medium text-[#C45C26]">Quitar</button>
+                  </>
+                )}
               </div>
             </div>
           ))

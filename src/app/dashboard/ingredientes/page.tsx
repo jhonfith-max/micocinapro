@@ -390,6 +390,18 @@ export default function IngredientesPage() {
     const categoriasActuales = await supabase.from("categorias").select("id").limit(1);
     if (!categoriasActuales.error) {
       tablaCategoriasRef.current = "categorias";
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: actuales } = await supabase.from("categorias").select("nombre").eq("user_id", user.id);
+        if (!actuales || actuales.length === 0) {
+          const { data: anteriores } = await supabase.from("ingredient_categories").select("nombre").eq("user_id", user.id);
+          for (const categoria of anteriores || []) {
+            if (categoria.nombre) {
+              await supabase.from("categorias").insert({ user_id: user.id, nombre: categoria.nombre });
+            }
+          }
+        }
+      }
     } else if (esTablaInexistente(categoriasActuales.error.message)) {
       const categoriasAnteriores = await supabase.from("ingredient_categories").select("id").limit(1);
       tablaCategoriasRef.current = categoriasAnteriores.error ? "categorias" : "ingredient_categories";
@@ -418,15 +430,38 @@ export default function IngredientesPage() {
     }
 
     const nombres = (data || []).map((item) => item.nombre).filter(Boolean);
+    const locales = typeof window !== "undefined" ? leerCategoriasPropiasLocales() : [];
     const derivadas = ingredientesCargados
       .map((item) => resolverCategoria(item))
       .filter((categoria) => categoria && !CATEGORIAS_USUARIO.includes(categoria));
-    const faltantes = Array.from(new Set(derivadas.filter((categoria) => !nombres.includes(categoria))));
+    const faltantes = Array.from(new Set(
+      [...derivadas, ...locales].filter((categoria) => categoria && !CATEGORIAS_USUARIO.includes(categoria) && !nombres.includes(categoria))
+    ));
     for (const categoria of faltantes) {
       await supabase.from(tablaCategoriasRef.current).insert({ user_id: userId, nombre: categoria });
     }
-    const finales = Array.from(new Set([...nombres, ...faltantes])).sort((a, b) => a.localeCompare(b, "es"));
+
+    if (typeof window !== "undefined") {
+      const asignaciones = leerCategoriasLocales();
+      for (const item of ingredientesCargados) {
+        if (item.categoria) continue;
+        const local = normalizarCategoria(asignaciones[item.id]);
+        if (!local) continue;
+        await supabase.from("ingredients").update({ categoria: local }).eq("id", item.id).eq("user_id", userId);
+      }
+    }
+
+    const { data: recargadas } = await supabase
+      .from(tablaCategoriasRef.current)
+      .select("nombre")
+      .eq("user_id", userId)
+      .order("nombre");
+    const finales = Array.from(new Set(
+      ((recargadas && recargadas.length > 0 ? recargadas : data) || []).map((item) => item.nombre).filter(Boolean)
+        .concat(faltantes)
+    )).sort((a, b) => a.localeCompare(b, "es"));
     setCategoriasPropias(finales);
+    if (typeof window !== "undefined") guardarCategoriasPropiasLocales(finales);
   };
 
   const cargarProveedores = async (userId: string) => {
@@ -792,15 +827,26 @@ export default function IngredientesPage() {
       guardarCategoriaLocal(item.id, nuevo);
     }
 
-    const { error: renameError } = await supabase
+    const { data: renombradas, error: renameError } = await supabase
       .from(tablaCategoriasRef.current)
       .update({ nombre: nuevo })
       .eq("user_id", user.id)
-      .eq("nombre", anterior);
+      .eq("nombre", anterior)
+      .select("id");
 
     if (renameError) {
-      setError(renameError.message);
+      setError(esTablaInexistente(renameError.message) ? mensajeTablaFaltante("categorias") : renameError.message);
       return;
+    }
+
+    if (!renombradas || renombradas.length === 0) {
+      const { error: insertError } = await supabase
+        .from(tablaCategoriasRef.current)
+        .insert({ user_id: user.id, nombre: nuevo });
+      if (insertError && !/duplicate|unique/i.test(insertError.message)) {
+        setError(esTablaInexistente(insertError.message) ? mensajeTablaFaltante("categorias") : insertError.message);
+        return;
+      }
     }
 
     setEditandoCategoria(null);
@@ -836,7 +882,7 @@ export default function IngredientesPage() {
       .eq("nombre", nombre);
 
     if (deleteError) {
-      setError(deleteError.message);
+      setError(esTablaInexistente(deleteError.message) ? mensajeTablaFaltante("categorias") : deleteError.message);
       return;
     }
 
