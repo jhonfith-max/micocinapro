@@ -66,7 +66,6 @@ export default function IngredientesPage() {
   const [pestana, setPestana] = useState<Pestana>("catalogo");
   const [contenidoVisible, setContenidoVisible] = useState(true);
   const [indicador, setIndicador] = useState({ left: 0, width: 0 });
-  const [confirmarDuplicadoCatalogo, setConfirmarDuplicadoCatalogo] = useState(false);
   const [confirmarDuplicadoNuevo, setConfirmarDuplicadoNuevo] = useState(false);
   const [eliminandoId, setEliminandoId] = useState<string | null>(null);
 
@@ -202,12 +201,15 @@ export default function IngredientesPage() {
   const yaLoTiene = (nombre: string) =>
     ingredients.some((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre));
 
+  const ingredienteExistente = (nombre: string) =>
+    ingredients.find((item) => normalizarNombre(item.nombre) === normalizarNombre(nombre));
+
   const esErrorDeCategoria = (message?: string) =>
     !!message && /categoria/i.test(message);
 
-  const mostrarExito = () => {
+  const mostrarExito = (mensaje: string) => {
     setAdvertencia("");
-    setExito("Producto agregado correctamente");
+    setExito(mensaje);
   };
 
   const cambiarPestana = (nueva: Pestana) => {
@@ -220,7 +222,6 @@ export default function IngredientesPage() {
     setPrecioEdit(item.precio_referencia.toString());
     setCantidadEdit("1");
     setUnidadEdit(item.unidad);
-    setConfirmarDuplicadoCatalogo(false);
     setAdvertencia("");
   };
 
@@ -235,13 +236,34 @@ export default function IngredientesPage() {
       return;
     }
 
-    if (yaLoTiene(item.nombre) && !confirmarDuplicadoCatalogo) {
-      setConfirmarDuplicadoCatalogo(true);
-      setAdvertencia(`Ya tienes "${item.nombre}". Si lo guardas de nuevo, se agregará otra vez.`);
+    const precio_por_unidad = precioNum / cantidadNum;
+    const existente = ingredienteExistente(item.nombre);
+
+    if (existente) {
+      const cambios = {
+        precio_compra: precioNum,
+        cantidad_compra: cantidadNum,
+        unidad_compra: unidadEdit,
+        precio_por_unidad,
+      };
+
+      const { error: updateError } = await supabase
+        .from("ingredients")
+        .update(cambios)
+        .eq("id", existente.id)
+        .eq("user_id", user.id);
+
+      if (updateError) {
+        setError(updateError.message);
+        return;
+      }
+
+      setEditando(null);
+      setError(null);
+      mostrarExito("Precio actualizado");
+      fetchIngredients();
       return;
     }
-
-    const precio_por_unidad = precioNum / cantidadNum;
 
     const payload = {
       user_id: user.id,
@@ -271,9 +293,8 @@ export default function IngredientesPage() {
     } else {
       if (insertado?.id) guardarCategoriaLocal(insertado.id, item.categoria);
       setEditando(null);
-      setConfirmarDuplicadoCatalogo(false);
       setError(null);
-      mostrarExito();
+      mostrarExito("Producto agregado correctamente");
       fetchIngredients();
     }
   };
@@ -342,7 +363,7 @@ export default function IngredientesPage() {
       setNombreCategoriaNueva("");
       setConfirmarDuplicadoNuevo(false);
       setError(null);
-      mostrarExito();
+      mostrarExito("Producto agregado correctamente");
       fetchIngredients();
       window.setTimeout(() => buscadorRef.current?.focus(), 0);
     }
@@ -750,22 +771,16 @@ export default function IngredientesPage() {
                                     ))}
                                   </select>
                                 </div>
-                                {duplicado && confirmarDuplicadoCatalogo && (
-                                  <p className="text-xs text-amber-700">
-                                    Ya tienes este producto. Pulsa de nuevo para agregarlo otra vez.
-                                  </p>
-                                )}
                                 <div className="flex gap-2 pt-1">
                                   <button
                                     onClick={() => guardarDesdeCatalogo(item)}
                                     className={`flex-1 py-2 text-sm rounded-lg ${BOTON_PRINCIPAL}`}
                                   >
-                                    {duplicado && confirmarDuplicadoCatalogo ? "Agregar de todos modos" : "Guardar"}
+                                    Guardar
                                   </button>
                                   <button
                                     onClick={() => {
                                       setEditando(null);
-                                      setConfirmarDuplicadoCatalogo(false);
                                       setAdvertencia("");
                                     }}
                                     className="px-3 py-2 border text-sm rounded-lg"
